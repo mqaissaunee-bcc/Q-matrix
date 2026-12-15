@@ -31,15 +31,18 @@ button:disabled{opacity:.45;cursor:default}
 #top select option{color:#111;background:#fff}
 #top #run{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600}
 #top #stop{border-color:#e08a80}
+#top button:disabled{opacity:.45}
 #status{font-size:12px;opacity:.85;min-width:64px}
 </style>
 <header id="top">
   <h1>Q Matrix <small>MATLAB-compatible, in the browser</small></h1>
   <button id="run" title="Run the script in the editor (Ctrl+Enter)">&#9654; Run</button>
+  <button id="stepBtn" title="Run the script one line at a time">Step</button>
   <button id="stop" class="hid" title="Stop the running script">&#9632; Stop</button>
   <span id="status" role="status" aria-live="polite">Ready</span>
   <span class="sp"></span>
   <select id="examples" aria-label="Load an example script"><option value="">Examples…</option></select>
+  <button id="refBtn" aria-haspopup="dialog" title="Command reference">Reference</button>
   <button id="helpBtn" aria-haspopup="dialog">Help</button>
 </header>
 
@@ -128,6 +131,7 @@ button:disabled{opacity:.45;cursor:default}
     <label class="lb" for="labSel">Open a guided lab</label>
     <select id="labSel"></select>
     <div id="labNone"><p>Pick a lab to get step-by-step exercises with automatic checking, or choose <b>Free build</b> to work on your own scripts.</p></div>
+    <p id="examNote" class="hid" style="border:1px solid var(--warn);border-left:4px solid var(--warn);border-radius:6px;padding:6px 8px"><b>Exam.</b> Hints are turned off. Press <b>Submit answer</b> for each item; you can resubmit. When you are done, copy your result code.</p>
     <div id="labOpen" class="hid">
       <p id="labSum"></p>
       <p><a id="labLesson" target="_blank" rel="noopener">Read the lesson first (new tab)</a></p>
@@ -143,11 +147,16 @@ button:disabled{opacity:.45;cursor:default}
       <textarea id="labCode" readonly rows="3" placeholder="Check each exercise, then copy this code to submit."></textarea>
       <div class="row"><button id="codeCopy">Copy code</button></div>
     </div>
-    <div class="row"><button id="instBtn" aria-haspopup="dialog">Instructor</button></div>
+    <div class="row"><button id="pracBtn" aria-haspopup="dialog" title="Short practice questions with new numbers each time">Practice</button><button id="instBtn" aria-haspopup="dialog">Instructor</button></div>
   </div>
 </section>
 
 <style>
+#stepBar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--sel);font-size:13px}
+#stepBar .sp{flex:1}#stepBar button{padding:3px 9px}#stNext{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600}
+#stInfo{flex-basis:100%;order:9}
+#curLine{position:absolute;left:0;right:0;height:20px;background:rgba(11,122,117,.2);border-left:3px solid var(--acc);pointer-events:none}
+body.stepping #ed{caret-color:transparent}
 #edWrap{position:relative;flex:1;min-height:0;display:flex;background:var(--code)}
 #gutter{width:44px;flex:none;overflow:hidden;text-align:right;color:var(--mute);background:var(--panel);border-right:1px solid var(--line);font:13px/20px var(--mono);padding:8px 6px 8px 0;white-space:pre;user-select:none}
 #gutter .bad{background:var(--err);color:#fff;border-radius:3px;padding:0 3px}
@@ -160,9 +169,13 @@ button:disabled{opacity:.45;cursor:default}
 </style>
 <section class="pane on" id="pEd" aria-label="Editor">
   <h2><span id="edName">untitled.m</span><span class="sp"></span><span id="edPos" style="text-transform:none;letter-spacing:0"></span></h2>
+  <div id="stepBar" class="hid" role="region" aria-label="Step-through controls">
+    <button id="stFirst" title="Back to the first step" aria-label="First step">&#9198;</button><button id="stPrev">&#9664; Back</button><button id="stNext">Next &#9654;</button><button id="stEnd" title="Jump to the end" aria-label="Last step">&#9197;</button>
+    <span id="stInfo" role="status" aria-live="polite"></span><span class="sp"></span><button id="stExit">Exit</button>
+  </div>
   <div id="edWrap">
     <div id="gutter" aria-hidden="true">1</div>
-    <div id="edBox"><pre id="hl" aria-hidden="true"></pre><textarea id="ed" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Script editor. Press Escape, then Tab, to leave the editor."></textarea></div>
+    <div id="edBox"><div id="curLine" class="hid"></div><pre id="hl" aria-hidden="true"></pre><textarea id="ed" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Script editor. Press Escape, then Tab, to leave the editor."></textarea></div>
   </div>
 </section>
 
@@ -184,6 +197,7 @@ button:disabled{opacity:.45;cursor:default}
 #ws{width:100%;border-collapse:collapse;font-size:12.5px}
 #ws th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:600;color:var(--mute);padding:4px 8px;border-bottom:1px solid var(--line)}
 #ws td{padding:3px 8px;border-bottom:1px solid var(--line);font-family:var(--mono);white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+#ws tr.chg td{background:var(--sel)}
 #ws td button{border:0;background:transparent;padding:0;font:inherit;color:var(--acc);font-weight:600}
 #wsEmpty{color:var(--mute);padding:10px;font-size:12.5px}
 </style>
@@ -222,8 +236,13 @@ button:disabled{opacity:.45;cursor:default}
     <ul>
       <li><b>Editor:</b> write a script and press <b>Run</b> or <code>Ctrl+Enter</code>. Scripts are saved in this browser automatically.</li>
       <li><b>Command Window:</b> type one command and press Enter. Up and down arrows recall earlier commands.</li>
-      <li><b>Workspace:</b> lists your variables. Click a name to print it.</li>
+      <li><b>Workspace:</b> lists your variables.</li>
       <li><b>Files:</b> each file is a script or a function file. A function saved as <code>area.m</code> can be called from any other file.</li>
+      <li><b>Step:</b> runs the script one line at a time. The next line is highlighted, the Workspace shows what just changed, and you can go back as well as forward. Arrow keys work too.</li>
+      <li><b>Variable viewer:</b> click a name in the Workspace to see the array as a grid. Select a value to learn its index.</li>
+      <li><b>Practice:</b> in the Lab panel, short questions with new numbers every time.</li>
+      <li><b>help:</b> type <code>help plot</code> in the Command Window for a quick reminder and an example.</li>
+      <li><b>Reference:</b> a searchable list of commands. <b>Try it</b> runs an example in the Command Window.</li>
       <li><b>Labs:</b> press <b>Labs</b> in the Files panel and open a guided lab. Each exercise has instructions, starter code and a <b>Check my work</b> button. When every exercise is checked, copy the lab result code and submit it.</li>
       <li><b>Stop</b> ends a script that is taking too long. It also clears the workspace.</li>
     </ul>
@@ -270,8 +289,84 @@ button:disabled{opacity:.45;cursor:default}
     <h3>Lab packs</h3>
     <p>A lab pack is a JSON file of labs: each exercise has instructions, starter code, a reference solution and a list of checks. Loading one replaces the lab list in this browser only. To give a class a pack with nothing to load, host the file and link to <code>index.html?pack=URL</code>. A single lab can be linked with <code>?lab=2</code> or <code>?lab=2B</code>.</p>
     <p id="packNow"></p>
-    <div class="row"><button id="packLoad">Load lab pack…</button><button id="packBuiltin">Use built-in labs</button><button id="packCopy">Copy current pack as JSON</button><input type="file" id="packIn" accept=".json,application/json" class="hid"></div>
+    <div class="row"><button id="packLoad">Load lab pack…</button><button id="packAdd">Add labs from a pack…</button><button id="packBuiltin">Use built-in labs</button><button id="packCopy">Copy current pack as JSON</button><button id="packEnc">Copy with solutions encoded</button><button id="packTest">Test this pack</button><input type="file" id="packIn" accept=".json,application/json" class="hid"></div>
+    <div id="packOut" role="status" aria-live="polite" style="font-size:13px"></div>
+    <h3>Exams</h3>
+    <p>A pack with <code>"exam": true</code> turns off hints, the lesson links, Practice and error help, and the button reads <b>Submit answer</b>. Students see only that an answer was recorded; the score travels in the result code, with the number of submissions. Add <code>"showScore": true</code> to show the count, and <code>"reference": false</code> to hide the Reference and Examples as well. Use <b>Copy with solutions encoded</b> before hosting an exam so the answers are not readable at a glance. That is a deterrent, not security: run exams supervised.</p>
     <p style="text-align:right;margin-top:12px"><button id="instX">Close</button></p>
+  </div>
+</div>
+
+<style>
+#refd{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:14px;z-index:20}
+#refIn{background:var(--panel);color:var(--ink);border-radius:10px;max-width:780px;width:100%;height:88vh;display:flex;flex-direction:column;border:1px solid var(--line);overflow:hidden}
+#refTop{padding:12px 16px 8px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#refTop h2{margin:0;font-size:17px;flex:1;min-width:150px}
+#refQ{flex:2;min-width:160px;font:14px system-ui,sans-serif;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--code);color:var(--ink)}
+#refList{overflow:auto;padding:4px 16px 14px;flex:1}
+#refList h3{margin:14px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute);position:sticky;top:0;background:var(--panel);padding:4px 0}
+#refList h3 small{font-weight:400;text-transform:none;letter-spacing:0}
+.rf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:6px 0;border-top:1px solid var(--line);align-items:start}
+.rf code{font:600 13px var(--mono);color:var(--kw);white-space:pre-wrap;word-break:break-word}
+.rf span{font-size:13px;grid-column:1}
+.rf button{grid-column:2;grid-row:1/3;font-size:12px;padding:3px 9px}
+#refNone{color:var(--mute);padding:16px 0}
+#refFoot{padding:8px 16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--mute);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#refFoot a{color:var(--acc)}#refFoot .sp{flex:1}
+</style>
+<div id="refd" class="hid" role="dialog" aria-modal="true" aria-labelledby="refT">
+  <div id="refIn">
+    <div id="refTop"><h2 id="refT">Command reference</h2><input id="refQ" type="search" placeholder="Search, for example: plot, loop, round" aria-label="Search the command reference"></div>
+    <div id="refList"></div>
+    <div id="refFoot"><span><b>Try it</b> runs the example in the Command Window.</span><span class="sp"></span><a id="refSheet" target="_blank" rel="noopener">Printable cheat sheet (new tab)</a><button id="refX">Close</button></div>
+  </div>
+</div>
+
+<style>
+#vv,#drill{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:14px;z-index:20}
+#vvIn,#drIn{background:var(--panel);color:var(--ink);border-radius:10px;max-width:760px;width:100%;max-height:88vh;display:flex;flex-direction:column;border:1px solid var(--line);overflow:hidden}
+#vvIn h2,#drIn h2{margin:0;font-size:17px;padding:12px 16px 2px}
+#vvSub{padding:0 16px 8px;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line)}
+#vvBody{overflow:auto;padding:10px 16px;flex:1}
+#vvTbl{border-collapse:collapse;font:13px var(--mono)}
+#vvTbl th{background:var(--bg);color:var(--mute);font-weight:600;padding:3px 9px;border:1px solid var(--line);position:sticky;top:0}
+#vvTbl th.rh{position:sticky;left:0}
+#vvTbl td{padding:3px 9px;border:1px solid var(--line);text-align:right;cursor:pointer;white-space:nowrap}
+#vvTbl td:hover,#vvTbl td:focus{background:var(--sel);outline:none}
+#vvTbl td.pick{background:var(--acc);color:var(--accink)}
+#vvInfo{padding:8px 16px;border-top:1px solid var(--line);font-size:13.5px;min-height:3.2em}
+#vvInfo code,#drIn code{font-family:var(--mono);font-size:12.5px;background:var(--code);border:1px solid var(--line);padding:0 3px;border-radius:3px}
+#vvFoot,#drFoot{padding:8px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+#drBody{padding:6px 16px 10px;overflow:auto;flex:1}
+#drBody label{display:block;font-size:12px;color:var(--mute);font-weight:600;margin:8px 0 2px}
+#drBody select,#drAns{width:100%;font:14px system-ui,sans-serif;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--code);color:var(--ink)}
+#drAns{font-family:var(--mono)}
+#drCode{margin:8px 0;padding:10px 12px;background:var(--code);border:1px solid var(--line);border-radius:7px;font:13.5px/1.5 var(--mono);white-space:pre;overflow-x:auto}
+#drFb{min-height:2.6em;margin:8px 0 0;font-size:14px}#drFb pre{margin:4px 0 0;font:13px var(--mono)}
+#drFb.ok{color:var(--acc)}#drFb.no{color:var(--err)}
+#drScore{flex:1;align-self:center;font-size:13px;color:var(--mute)}
+#drCheck{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600}
+</style>
+<div id="vv" class="hid" role="dialog" aria-modal="true" aria-labelledby="vvT">
+  <div id="vvIn">
+    <h2 id="vvT">Variable</h2><div id="vvSub"></div>
+    <div id="vvBody"></div>
+    <div id="vvInfo" role="status" aria-live="polite"></div>
+    <div id="vvFoot"><button id="vvPrint">Show in Command Window</button><button id="vvX">Close</button></div>
+  </div>
+</div>
+<div id="drill" class="hid" role="dialog" aria-modal="true" aria-labelledby="drT">
+  <div id="drIn">
+    <h2 id="drT">Practice</h2>
+    <div id="drBody">
+      <label for="drTopic">Topic</label><select id="drTopic"></select>
+      <p id="drIntro" style="margin:10px 0 0;font-size:14px">Read the code and work out the answer in your head. The numbers change every time.</p>
+      <div id="drCode" tabindex="0" aria-label="Code for this question"></div>
+      <p id="drQ" style="margin:6px 0;font-size:14px;font-weight:600"></p>
+      <label for="drAns" id="drAnsL">Your answer</label><input id="drAns" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off">
+      <div id="drFb" role="status" aria-live="polite"></div>
+    </div>
+    <div id="drFoot"><span id="drScore"></span><button id="drShow">Show answer</button><button id="drRun">Run it</button><button id="drNext">Next question</button><button id="drCheck">Check</button><button id="drX">Close</button></div>
   </div>
 </div>
 
@@ -1057,7 +1152,8 @@ class Interp {
       const r = this.callUser(f, [], 0); if (r.length) { this.setVar(this.base, 'ans', r[0]); this.display('ans', r[0]); }
       return;
     }
-    this.endStack.length = 0; this.depth = 0; this.curFunc = null;
+    this.endStack.length = 0; this.depth = 0; this.curFunc = null; this.inScript = 0;
+    if (this.trace) this.trace.fns = new Set(Object.keys(prog.funcs));
     try { this.exec(prog.body, this.base); }
     finally { if (opts.cmd) this.funcs = Object.assign(saveF, prog.funcs); this.figs.flush(); }
   }
@@ -1069,11 +1165,18 @@ class Interp {
     for (let i = 0; i < stmts.length; i++) {
       const st = stmts[i];
       let sig;
+      if (this.trace) this.traceAt(st, env);
       try { sig = this.execOne(st, env); }
       catch (e) { if (e instanceof QError && e.line === undefined) { e.line = st.line; e.fn = this.curFunc; } throw e; }
       if (sig) return sig;
     }
     return 0;
+  }
+  traceAt(st, env) {
+    const T = this.trace; if (this.inScript || (this.curFunc && !(T.fns && T.fns.has(this.curFunc)))) return;
+    if (T.ev.length >= T.max) { T.cut = true; return; }
+    if (this.figs.rev !== T.rev) { T.rev = this.figs.rev; T.figs.push(this.figs.snapshot()); }
+    T.ev.push({ line: st.line, fn: this.curFunc || '', out: T.outLen(), ws: this.workspaceOf(env), fig: T.figs.length - 1 });
   }
   tick() { if (this.deadline && (++this.ticks & 1023) === 0 && Date.now() > this.deadline) throw new StopRun('time'); }
   execOne(st, env) {
@@ -1099,14 +1202,14 @@ class Interp {
         if (e.t === 'Range') {
           const a = num(this.evalExpr(e.a, env)), s = e.s ? num(this.evalExpr(e.s, env)) : 1, b = num(this.evalExpr(e.b, env));
           const n = colon(a, s, b).c;
-          for (let k = 0; k < n; k++) { this.tick(); this.setVar(env, name, sc(a + k * s)); const sig = this.exec(body, env); if (sig === 1) break; if (sig === 3) return 3; }
+          for (let k = 0; k < n; k++) { this.tick(); if (k && this.trace) this.traceAt(st, env); this.setVar(env, name, sc(a + k * s)); const sig = this.exec(body, env); if (sig === 1) break; if (sig === 3) return 3; }
           return 0;
         }
         const v = this.evalExpr(e, env);
         const [r, c] = dims(v);
         if (r * c === 0) return 0;
         for (let k = 0; k < c; k++) {
-          this.tick();
+          this.tick(); if (k && this.trace) this.traceAt(st, env);
           let item;
           if (v.t === 'n') { if (r === 1) { item = mk(1, 1); item.re[0] = v.re[k]; if (v.im && v.im[k] !== 0) { item.im = new Float64Array(1); item.im[0] = v.im[k]; } } else item = indexGet(v, [COLON, sc(k + 1)]); }
           else if (v.t === 's') item = str(v.s[k]);
@@ -1117,7 +1220,7 @@ class Interp {
         return 0;
       }
       case 'While': {
-        while (isTrue(this.evalExpr(st.cond, env))) { this.tick(); const sig = this.exec(st.body, env); if (sig === 1) break; if (sig === 3) return 3; }
+        for (let first = true; ; first = false) { if (!first && this.trace) this.traceAt(st, env); if (!isTrue(this.evalExpr(st.cond, env))) break; this.tick(); const sig = this.exec(st.body, env); if (sig === 1) break; if (sig === 3) return 3; }
         return 0;
       }
       case 'Switch': {
@@ -1365,7 +1468,7 @@ class Interp {
     const b = B[name];
     if (b) { const r = b(args, nargout, this, env); return r === undefined ? [] : Array.isArray(r) ? r : [r]; }
     const s = this.scripts[name];
-    if (s) { if (args.length) err('"' + name + '" is a script, so it cannot take inputs.'); const sf = this.funcs; this.funcs = Object.assign({}, sf, s.funcs); try { this.exec(s.body, env); } finally { this.funcs = sf; } return []; }
+    if (s) { if (args.length) err('"' + name + '" is a script, so it cannot take inputs.'); const sf = this.funcs; this.funcs = Object.assign({}, sf, s.funcs); this.inScript = (this.inScript || 0) + 1; try { this.exec(s.body, env); } finally { this.funcs = sf; this.inScript--; } return []; }
     if (this.fileErrs && this.fileErrs[name]) err('The file ' + name + '.m has an error: ' + this.fileErrs[name]);
     if (TOOLBOX[name]) err('"' + name + '" belongs to MATLAB\'s ' + TOOLBOX[name] + ' features, which Q Matrix does not include.');
     let best = null, bd = 3;
@@ -2394,7 +2497,9 @@ function parseSpec(s) { // linespec -> {color, ls, mk} or null
   return s.length ? o : null;
 }
 class FigMgr {
-  constructor(I) { this.I = I; this.figs = new Map(); this.cur = 0; this.dirty = false; }
+  constructor(I) { this.I = I; this.figs = new Map(); this.cur = 0; this.rev = 0; this._dirty = false; }
+  get dirty() { return this._dirty; }
+  set dirty(v) { this._dirty = v; if (v) this.rev++; }
   reset() { this.figs.clear(); this.cur = 0; this.dirty = true; }
   fig(n) {
     if (n === undefined) { if (!this.cur || !this.figs.has(this.cur)) { let k = 1; while (this.figs.has(k)) k++; return this.fig(k); } return this.figs.get(this.cur); }
@@ -2541,9 +2646,10 @@ def('ishandle isgraphics isvalid', a => bool(a[0].t === 'h' && !a[0].ref.deleted
 def('ginput getframe movie VideoWriter writeVideo', () => { err('That interactive graphics feature is not available in Q Matrix.'); });
 
 // ===== Public API =====
-Interp.prototype.workspace = function () {
+Interp.prototype.workspace = function () { return this.workspaceOf(this.base); };
+Interp.prototype.workspaceOf = function (env) {
   const out = [];
-  for (const [k, s] of this.base.vars) { if (k === 'nargin' || k === 'nargout') continue; out.push({ name: k, size: sizeStr(s.v), cls: className(s.v) + (s.v.t === 'n' && s.v.im ? ' (complex)' : ''), val: summ(s.v, this.format) }); }
+  for (const [k, s] of env.vars) { if (k === 'nargin' || k === 'nargout') continue; out.push({ name: k, size: sizeStr(s.v), cls: className(s.v) + (s.v.t === 'n' && s.v.im ? ' (complex)' : ''), val: summ(s.v, this.format) }); }
   return out;
 };
 Interp.prototype.runSafe = function (src, opts) {
@@ -2580,6 +2686,19 @@ Interp.prototype.restore = function (sn) {
 };
 Interp.prototype.resetAll = function () { this.base.vars.clear(); this.globals.clear(); this.persist.clear(); this.figs.reset(); this.funcs = {}; this.format = 'short'; this.rngState = 42; };
 
+Interp.prototype.peek = function (name) {
+  const s = this.base.vars.get(name); if (!s) return null; const v = s.v;
+  const o = { name, cls: className(v) + (v.t === 'n' && v.im ? ' (complex)' : ''), size: sizeStr(v), kind: 'other', text: summ(v, this.format) };
+  if (v.t === 'n') {
+    o.kind = 'num'; o.r = v.r; o.c = v.c; const R = Math.min(v.r, 200), C = Math.min(v.c, 60); o.sr = R; o.sc = C; o.cells = [];
+    let strs; if (!v.im && !v.lg) { const f = fmtElems(v.re, this.format); strs = f.s.map((t, i) => v.re[i] === 0 ? '0' : t); }
+    for (let i = 0; i < R; i++) { const row = []; for (let j = 0; j < C; j++) { const k = i + j * v.r; row.push(strs ? strs[k] : summ(indexGet(v, [sc(k + 1)]), this.format)); } o.cells.push(row); }
+  } else if (v.t === 's') { o.kind = 'text'; o.r = v.s.length ? 1 : 0; o.c = v.s.length; o.chars = v.s.slice(0, 300).split(''); }
+  else if (v.t === 'c') { o.kind = 'cell'; o.r = v.r; o.c = v.c; const R = Math.min(v.r, 100), C = Math.min(v.c, 30); o.sr = R; o.sc = C; o.cells = []; for (let i = 0; i < R; i++) { const row = []; for (let j = 0; j < C; j++) row.push(summ(v.d[i + j * v.r], this.format)); o.cells.push(row); } }
+  else if (v.t === 'st') { o.kind = 'struct'; o.n = v.d.length; o.fields = v.d.length ? Object.keys(v.d[0]).map(k => [k, v.d.length === 1 ? summ(v.d[0][k], this.format) : '(one per element)']) : []; }
+  return o;
+};
+
 // ===== Lab checking =====
 function valEq(a, b, o) {
   o = o || {}; const tol = o.tol || 1e-6;
@@ -2596,6 +2715,7 @@ function valEq(a, b, o) {
   if (a.t === 'st') return a.d.length === b.d.length && b.d.every((ob, i) => Object.keys(ob).every(k => k in a.d[i] && valEq(a.d[i][k], ob[k], o)));
   return true;
 }
+const decodeSol = s => { s = String(s || ''); if (s.indexOf('b64:') !== 0) return s; try { return decodeURIComponent(escape(atob(s.slice(4)))); } catch (e) { return ''; } };
 function runIso(code, files, mainName, inputs, limit) {
   const J = new Interp({}); let out = '';
   J.host.out = s => { if (out.length < 200000) out += s; }; J.host.input = () => '';
@@ -2615,7 +2735,8 @@ function checkExercise(ex, code, files, mainName) {
   const S = runIso(code, others, mainName, ex.inputs);
   add(!S.error, 'The script runs without errors', S.error ? S.error : '');
   let R = null;
-  const sol = () => { if (!R) { R = runIso(ex.solution || '', null, null, ex.inputs); if (R.error) throw new QError('The lab\'s reference solution failed: ' + R.error); } return R; };
+  const solSrc = decodeSol(ex.solution);
+  const sol = () => { if (!R) { R = runIso(solSrc, null, null, ex.inputs); if (R.error) throw new QError('The lab\'s reference solution failed: ' + R.error); } return R; };
   const src = stripCode(code), srcS = stripCode(code, true);
   for (const c of ex.checks || []) {
     try {
@@ -2633,7 +2754,7 @@ function checkExercise(ex, code, files, mainName) {
         try { CUR = S.J; got = evalIn(S.J, c.e); } catch (e) { emsg = e.message; }
         add(got && valEq(got, want, c), c.label || '`' + c.e + '` gives the correct result', got ? (c.hint || '`' + c.e + '` returns ' + (got.t === 'n' && got.re.length === 1 ? fmtG(got.re[0]) : 'a ' + sizeStr(got) + ' ' + className(got)) + ', which is not the expected result.') : 'Trying `' + c.e + '` gave an error: ' + emsg);
       } else if (c.t === 'case') {
-        const st = runIso(code, others, mainName, c.inputs), rf = runIso(ex.solution || '', null, null, c.inputs); const label = c.label || 'Works when the input is ' + c.inputs.join(', ');
+        const st = runIso(code, others, mainName, c.inputs), rf = runIso(solSrc, null, null, c.inputs); const label = c.label || 'Works when the input is ' + c.inputs.join(', ');
         if (st.error) { add(false, label, 'With that input the script stops: ' + st.error); continue; }
         let ok = true, hint = '';
         for (const nm of c.vars || []) { const w = rf.J.base.vars.get(nm), g = st.J.base.vars.get(nm); if (!g) { ok = false; hint = 'With that input, `' + nm + '` is never given a value. Does every branch set it?'; break; } if (!valEq(g.v, w.v, c)) { ok = false; hint = 'With that input, `' + nm + '` is ' + summ(g.v, 'short') + ', which is not the expected result.'; break; } }
@@ -2676,7 +2797,33 @@ function checkExercise(ex, code, files, mainName) {
   return { results: res, passed: res.filter(r => r.ok).length, total: res.length };
 }
 
-return { Interp, parse, tokenize, QError, NeedInput, StopRun, B, KW, CMDS, checkExercise, runIso, valEq };
+function drillCheck(code, ask, kind, answer) {
+  const R = runIso(code, null, null, [], 3000); if (R.error) return { bad: R.error };
+  if (kind === 'out') return { ok: normOut(answer) === normOut(R.out), shown: R.out.replace(/\n+$/, '') };
+  const want = evalIn(R.J, ask); const shown = formatDisplay(ask, want, 'short').replace(/\n+$/, '');
+  const a = String(answer).trim(); if (!a) return { ok: false, shown, empty: true };
+  if (want.t === 's') return { ok: a.replace(/^['"]|['"]$/g, '') === want.s, shown };
+  let got; try { const J = new Interp({}); J.deadline = Date.now() + 2000; CUR = J; got = evalIn(J, a); } catch (e) { return { ok: false, shown, parse: true }; }
+  const ok = valEq(got, want, { tol: 5e-4 });
+  return { ok, shown, shapeOnly: !ok && valEq(got, want, { tol: 5e-4, anyShape: true }) };
+}
+function testPack(pack) {
+  const out = [];
+  for (const lab of pack.labs || []) for (const ex of lab.exercises || []) {
+    const row = { id: ex.id, lab: lab.id, ok: true, notes: [] };
+    try {
+      const s = checkExercise(ex, decodeSol(ex.solution), {}, 'lab_test.m');
+      if (s.passed !== s.total) { row.ok = false; s.results.filter(r => !r.ok).forEach(r => row.notes.push('Solution fails: ' + r.label.replace(/`/g, '') + (r.hint ? ' — ' + r.hint.replace(/`/g, '') : ''))); }
+      const t = checkExercise(ex, ex.starter || '', {}, 'lab_test.m');
+      if (t.passed === t.total) { row.ok = false; row.notes.push('The starter code already passes every check, so the exercise asks for nothing.'); }
+      row.checks = s.total;
+    } catch (e) { row.ok = false; row.notes.push(String(e && e.message || e)); }
+    out.push(row);
+  }
+  return out;
+}
+
+return { Interp, parse, tokenize, QError, NeedInput, StopRun, B, KW, CMDS, checkExercise, runIso, valEq, evalIn, drillCheck, testPack, decodeSol };
 })();
 if (typeof module !== 'undefined') module.exports = QM;
 </script>
@@ -2879,24 +3026,26 @@ if (typeof module !== 'undefined') module.exports = QMRender;
 <script id="qm-worker">
 function qmWorkerMain(scope) {
   var I = new QM.Interp({});
-  var buf = '', lastPost = 0, skip = 0, emitted = 0, snap = null, job = null;
+  var buf = '', lastPost = 0, skip = 0, emitted = 0, snap = null, job = null, tracing = false, tOut = '';
   function flush() { if (buf) { scope.postMessage({ type: 'out', s: buf }); buf = ''; } lastPost = Date.now(); }
-  I.host.out = function (s) { emitted += s.length; if (skip > 0) { if (s.length <= skip) { skip -= s.length; return; } s = s.slice(skip); skip = 0; } buf += s; if (buf.length > 6000 || Date.now() - lastPost > 80) flush(); };
-  I.host.figures = function (f) { if (skip > 0) return; flush(); scope.postMessage({ type: 'figs', figs: f }); };
-  I.host.clc = function () { if (skip > 0) return; buf = ''; scope.postMessage({ type: 'clc' }); };
-  I.host.pause = function (sec) { if (skip > 0 || !scope.canWait) return; flush(); var end = Date.now() + sec * 1000; while (Date.now() < end) { } };
+  I.host.out = function (s) { if (tracing) { tOut += s; return; } emitted += s.length; if (skip > 0) { if (s.length <= skip) { skip -= s.length; return; } s = s.slice(skip); skip = 0; } buf += s; if (buf.length > 6000 || Date.now() - lastPost > 80) flush(); };
+  I.host.figures = function (f) { if (skip > 0 || tracing) return; flush(); scope.postMessage({ type: 'figs', figs: f }); };
+  I.host.clc = function () { if (skip > 0 || tracing) return; buf = ''; scope.postMessage({ type: 'clc' }); };
+  I.host.pause = function (sec) { if (skip > 0 || tracing || !scope.canWait) return; flush(); var end = Date.now() + sec * 1000; while (Date.now() < end) { } };
   function start(msg, inputs, skipChars) {
     job = msg; I.restore(snap); I.inputQueue = inputs; I.inputPos = 0; skip = skipChars; emitted = 0;
     I.deadline = msg.limit ? Date.now() + msg.limit : 0;
     if (msg.files) I.setFiles(msg.files, msg.mainName);
+    tracing = !!msg.trace; tOut = ''; I.trace = tracing ? { ev: [], figs: [], max: 4000, rev: -1, outLen: function () { return tOut.length; } } : null;
     var errMsg = null;
     try { errMsg = I.runSafe(msg.code, { cmd: !!msg.cmd }); }
     catch (e) {
-      if (e instanceof QM.NeedInput) { flush(); job.inputs = inputs; job.emitted = emitted; scope.postMessage({ type: 'input', prompt: e.prompt }); return; }
+      if (e instanceof QM.NeedInput) { I.trace = null; tracing = false; flush(); job.inputs = inputs; job.emitted = emitted; scope.postMessage({ type: 'input', prompt: e.prompt }); return; }
       if (e instanceof QM.StopRun) errMsg = 'Stopped: the script ran past the time limit. Check for a loop that never ends.';
       else errMsg = 'Internal error: ' + e;
       try { I.figs.flush(); } catch (e2) { }
     }
+    if (tracing) { var T = I.trace; I.trace = null; tracing = false; if (I.figs.rev !== T.rev) T.figs.push(I.figs.snapshot()); T.ev.push({ end: true, line: 0, fn: '', out: tOut.length, ws: I.workspace(), fig: T.figs.length - 1, err: errMsg }); try { I.figs.flush(true); } catch (e3) { } scope.postMessage({ type: 'done', err: errMsg, ws: I.workspace(), trace: { ev: T.ev, figs: T.figs, out: tOut, cut: !!T.cut } }); job = null; snap = null; return; }
     flush(); scope.postMessage({ type: 'done', err: errMsg, ws: I.workspace() }); job = null; snap = null;
   }
   scope.onmessage = function (ev) {
@@ -2904,6 +3053,7 @@ function qmWorkerMain(scope) {
     if (m.type === 'run') { snap = I.snapshot(); start(m, [], 0); }
     else if (m.type === 'answer' && job) start(job, job.inputs.concat([m.text]), job.emitted);
     else if (m.type === 'cancel') { if (job) { I.restore(snap); job = null; snap = null; scope.postMessage({ type: 'done', err: null, ws: I.workspace() }); } }
+    else if (m.type === 'peek') { var pv = null; try { pv = I.peek(m.name); } catch (e) { } scope.postMessage({ type: 'peeked', v: pv }); }
     else if (m.type === 'check') { var r; try { r = QM.checkExercise(m.ex, m.code, m.files, m.mainName); } catch (e) { r = { results: [{ ok: false, label: 'The check ran', hint: String(e && e.message || e) }], passed: 0, total: 1 }; } scope.postMessage({ type: 'checked', r: r }); }
     else if (m.type === 'clear') { I.resetAll(); scope.postMessage({ type: 'figs', figs: [] }); scope.postMessage({ type: 'done', err: null, ws: [], quiet: true }); }
   };
@@ -2915,6 +3065,7 @@ function qmWorkerMain(scope) {
   var $ = function (id) { return document.getElementById(id); };
   var EXAMPLES = {"intro_basics.m":"% INTRO_BASICS  Variables, vectors, loops and printed tables.\n% Press Run (or Ctrl+Enter), then try commands in the Command Window.\nclear; clc\n\nradius = 2.5;                 % a scalar (semicolon hides the result)\narea = pi * radius^2          % no semicolon, so the value is shown\n\nv = [3 1 4 1 5 9 2 6];        % a row vector\ntotal = sum(v);\nbiggest = max(v);\nfprintf('The %d values add up to %d; the largest is %d.\\n', numel(v), total, biggest);\n\n% Element-by-element math uses the dot operators\nsquares = v.^2;\nevens = v(mod(v, 2) == 0)     % logical indexing\n\n% A temperature table with a for loop\nfprintf('\\n  Celsius   Fahrenheit\\n');\nfor C = 0:20:100\n    F = C * 9/5 + 32;\n    fprintf('  %7.1f   %10.1f\\n', C, F);\nend\n\n% A while loop: how many doublings to pass one million?\nx = 1; n = 0;\nwhile x \u003c 1e6\n    x = 2 * x;\n    n = n + 1;\nend\nfprintf('\\n2^%d = %d is the first power of two above one million.\\n', n, x);\n","plotting_demo.m":"% PLOTTING_DEMO  Line styles, labels, legends and subplots.\nclear; close all\n\nt = linspace(0, 2*pi, 200);\n\nfigure(1)\nplot(t, sin(t), 'b-', 'LineWidth', 2)\nhold on\nplot(t, cos(t), 'r--', 'LineWidth', 2)\nplot(t(1:20:end), sin(t(1:20:end)), 'ko', 'MarkerFaceColor', 'y')\nhold off\ngrid on\nxlabel('\\theta (rad)')\nylabel('Amplitude')\ntitle('Sine and cosine')\nlegend('sin \\theta', 'cos \\theta', 'samples', 'Location', 'southwest')\n\nfigure(2)\nsubplot(2,1,1)\nx = 0:0.5:10;\nstem(x, exp(-0.3*x), 'filled')\ntitle('Decaying samples')\nsubplot(2,1,2)\nbar([4 7 2 9 5])\ntitle('Bar chart')\nxlabel('Trial')\n","functions_and_input.m":"% FUNCTIONS_AND_INPUT  Ask the user for values and call your own functions.\n% Answer each question in the Command Window, then press Enter.\nclear\n\nname = input('What is your name? ', 's');\nn = input('How many terms of the Fibonacci sequence? ');\n\nf = fib(n);\nfprintf('\\nHello %s. The first %d Fibonacci numbers are:\\n', name, n);\ndisp(f)\n\n[avg, spread] = stats(f);\nfprintf('Mean = %.2f, standard deviation = %.2f\\n', avg, spread);\n\nfunction f = fib(n)\n    f = ones(1, n);\n    for k = 3:n\n        f(k) = f(k-1) + f(k-2);\n    end\nend\n\nfunction [m, s] = stats(x)\n    m = mean(x);\n    s = std(x);\nend\n","curve_fit.m":"% CURVE_FIT  Fit a line and a parabola to measured data with polyfit.\nclear; close all\nrng(1)                                   % same \"random\" noise every run\n\nx = 0:0.5:10;\ny = 2.1 + 0.8*x + 0.15*x.^2 + 2*randn(size(x));    % made-up lab data\n\np1 = polyfit(x, y, 1);\np2 = polyfit(x, y, 2);\nxf = linspace(0, 10, 100);\n\nplot(x, y, 'ko', 'MarkerFaceColor', [0.7 0.7 0.7]);  hold on\nplot(xf, polyval(p1, xf), 'r--', 'LineWidth', 2)\nplot(xf, polyval(p2, xf), 'b-', 'LineWidth', 2);  hold off\ngrid on;  xlabel('x');  ylabel('y')\nlegend('data', 'linear fit', 'quadratic fit', 'Location', 'northwest')\ntitle('Least-squares curve fits')\n\nR2 = @(p) 1 - sum((y - polyval(p, x)).^2) / sum((y - mean(y)).^2);\nfprintf('Linear:    y = %.3f x + %.3f              R^2 = %.4f\\n', p1, R2(p1));\nfprintf('Quadratic: y = %.3f x^2 + %.3f x + %.3f   R^2 = %.4f\\n', p2, R2(p2));\n","truss_statics.m":"% TRUSS_STATICS  Solve a system of linear equations with the backslash.\n% Three-member truss: joint equilibrium gives A*F = P.\nclear\n\nang = 30;                          % member angle (deg)\nP = 1000;                          % downward load at the top joint (N)\n\n%     F_AB        F_BC        F_AC\nA = [ sind(ang)   sind(ang)   0          % sum Fy at B\n      cosd(ang)  -cosd(ang)   0          % sum Fx at B\n     -cosd(ang)   0          -1 ];       % sum Fx at A\nb = [-P; 0; 0];\n\nF = A \\ b;\n\nnames = {'AB', 'BC', 'AC'};\nfor k = 1:3\n    if F(k) \u003c 0, kind = 'compression'; else, kind = 'tension'; end\n    fprintf('Member %s: %8.1f N (%s)\\n', names{k}, abs(F(k)), kind);\nend\n\nfprintf('\\nCheck, A*F - b:\\n');\ndisp(A*F - b)\nfprintf('Condition number of A: %.2f\\n', cond(A));\n","fourbar_linkage.m":"% FOURBAR_LINKAGE  Position analysis of a four-bar linkage (ENGI 216).\n% Solves the vector loop equations with Newton-Raphson for one full crank\n% rotation, plots the output angles, and animates the mechanism with the\n% curve traced by a point on the coupler.\nclear; close all\n\na = 2;  b = 7;  c = 9;  d = 6;      % crank, coupler, rocker, ground (cm)\nth2 = linspace(0, 2*pi, 73);         % crank angle\nth3 = zeros(size(th2));  th4 = zeros(size(th2));\nguess = [0.5; 1.5];                  % starting guess [theta3; theta4] (rad)\n\nfor k = 1:numel(th2)\n    th = guess;\n    for it = 1:30\n        F = [a*cos(th2(k)) + b*cos(th(1)) - c*cos(th(2)) - d\n             a*sin(th2(k)) + b*sin(th(1)) - c*sin(th(2))];\n        J = [-b*sin(th(1))   c*sin(th(2))\n              b*cos(th(1))  -c*cos(th(2))];\n        dth = -J \\ F;\n        th = th + dth;\n        if norm(dth) \u003c 1e-10, break; end\n    end\n    th3(k) = th(1);  th4(k) = th(2);\n    guess = th;                      % previous answer starts the next step\nend\n\nfigure(1)\nplot(th2*180/pi, th3*180/pi, 'b-', th2*180/pi, th4*180/pi, 'r--', 'LineWidth', 2)\ngrid on\nxlabel('Crank angle \\theta_2 (deg)');  ylabel('Angle (deg)')\nlegend('\\theta_3 coupler', '\\theta_4 rocker', 'Location', 'northwest')\ntitle('Four-bar position analysis')\nxlim([0 360])\n\n% Coupler point P: 5 cm from A, 40 degrees off the coupler line\nPx = a*cos(th2) + 5*cos(th3 + 40*pi/180);\nPy = a*sin(th2) + 5*sin(th3 + 40*pi/180);\n\n% Animation: joints O2 - A - B - O4, with the coupler curve traced by P\nfigure(2)\nfor k = 1:numel(th2)\n    A = a*[cos(th2(k)) sin(th2(k))];\n    B = A + b*[cos(th3(k)) sin(th3(k))];\n    fill([A(1) B(1) Px(k)], [A(2) B(2) Py(k)], [0.8 0.9 1])\n    hold on\n    plot([0 A(1) B(1) d], [0 A(2) B(2) 0], 'k-o', 'LineWidth', 3, 'MarkerFaceColor', 'w')\n    plot(Px(1:k), Py(1:k), 'r-', 'LineWidth', 1.5)\n    plot([0 d], [0 0], 'ks', 'MarkerSize', 12, 'MarkerFaceColor', [0.6 0.6 0.6])\n    hold off\n    axis equal;  axis([-4 12 -6 10])\n    title(sprintf('\\\\theta_2 = %3.0f deg', th2(k)*180/pi))\n    pause(0.03)\nend\n","slider_crank.m":"% SLIDER_CRANK  Slider position, velocity and acceleration (ENGI 216).\nclear; close all\n\nr = 0.05;            % crank length (m)\nL = 0.20;            % connecting rod length (m)\nN = 1200;            % crank speed (rev/min)\nw = N * 2*pi/60;     % crank speed (rad/s)\n\nth = linspace(0, 2*pi, 361);\nphi = asin(r*sin(th)/L);                 % rod angle\nx = r*cos(th) + L*cos(phi);              % slider position from crank center\n\n% Differentiate numerically with respect to time\nt = th / w;\nv = gradient(x, t);\nacc = gradient(v, t);\n\nsubplot(3,1,1)\nplot(th*180/pi, x*1000, 'LineWidth', 2);  grid on\nylabel('x (mm)');  title(sprintf('Slider-crank at %d rpm', N));  xlim([0 360])\nsubplot(3,1,2)\nplot(th*180/pi, v, 'r', 'LineWidth', 2);  grid on\nylabel('v (m/s)');  xlim([0 360])\nsubplot(3,1,3)\nplot(th*180/pi, acc, 'k', 'LineWidth', 2);  grid on\nylabel('a (m/s^2)');  xlabel('Crank angle (deg)');  xlim([0 360])\n\n[vmax, i] = max(abs(v));\nfprintf('Stroke: %.1f mm\\n', (max(x) - min(x))*1000);\nfprintf('Peak slider speed: %.2f m/s at %.0f deg\\n', vmax, th(i)*180/pi);\nfprintf('Peak acceleration: %.0f m/s^2\\n', max(abs(acc)));\n","projectile_drag.m":"% PROJECTILE_DRAG  ode45 with a local function: a ball with air drag.\nclear; close all\n\nv0 = 40;  angle = 45;                 % launch speed (m/s) and angle (deg)\nm = 0.145;  Cd = 0.47;  rho = 1.2;  A = pi*0.0366^2;   % a baseball\nk = 0.5*rho*Cd*A/m;                   % drag constant (1/m)\n\ny0 = [0; 0; v0*cosd(angle); v0*sind(angle)];   % [x; y; vx; vy]\n[t, s]  = ode45(@(t, s) flight(t, s, k), [0 8], y0);\n[t0, s0] = ode45(@(t, s) flight(t, s, 0), [0 8], y0);\n\nup = s(:,2) >= 0;  up0 = s0(:,2) >= 0;          % keep the part above ground\nplot(s0(up0,1), s0(up0,2), 'k--', s(up,1), s(up,2), 'b-', 'LineWidth', 2)\ngrid on;  axis equal\nxlabel('Distance (m)');  ylabel('Height (m)')\nlegend('no drag', 'with drag')\ntitle('Projectile with air resistance')\n\nfprintf('Range without drag: %.1f m\\n', max(s0(up0,1)));\nfprintf('Range with drag:    %.1f m\\n', max(s(up,1)));\n\nfunction ds = flight(t, s, k)\n    g = 9.81;\n    speed = sqrt(s(3)^2 + s(4)^2);\n    ds = [s(3); s(4); -k*speed*s(3); -g - k*speed*s(4)];\nend\n","rc_circuit.m":"% RC_CIRCUIT  Step response and frequency response of an RC low-pass filter.\n% Build the same circuit in Q Circuits and compare the curves.\nclear; close all\n\nR = 1e3;  C = 1e-6;           % 1 kOhm, 1 uF\ntau = R*C;\nfc = 1/(2*pi*tau);\nfprintf('Time constant: %.2f ms   Cutoff: %.1f Hz\\n', tau*1000, fc);\n\n% Step response: analytic and from the differential equation\nt = linspace(0, 5*tau, 200);\nv = 1 - exp(-t/tau);\n[tn, vn] = ode45(@(t, v) (1 - v)/tau, [0 5*tau], 0);\n\nfigure(1)\nplot(t*1000, v, 'b-', 'LineWidth', 2);  hold on\nplot(tn*1000, vn, 'ro');  hold off;  grid on\nyline(0.632, 'k--');\nxlabel('Time (ms)');  ylabel('v_C / V_s')\nlegend('1 - e^{-t/\\tau}', 'ode45', 'Location', 'southeast')\ntitle('RC step response')\n\n% Frequency response with complex numbers\nf = logspace(0, 5, 300);\nH = 1 ./ (1 + 1i*2*pi*f*R*C);\n\nfigure(2)\nsubplot(2,1,1)\nsemilogx(f, 20*log10(abs(H)), 'LineWidth', 2);  grid on\nylabel('Gain (dB)');  title('Bode plot')\nsubplot(2,1,2)\nsemilogx(f, angle(H)*180/pi, 'r', 'LineWidth', 2);  grid on\nylabel('Phase (deg)');  xlabel('Frequency (Hz)')\n"};
   var BUILTIN_PACK = {"pack":"matlab-intro","title":"Introduction to MATLAB","lessonBase":"https://mqaissaunee-bcc.github.io/matlab-lessons/","labs":[{"id":"1","title":"The Command Window and variables","lesson":"matlab-lab01-lesson.html","summary":"Use MATLAB as a calculator, store results in variables, call built-in functions, and read error messages.","exercises":[{"id":"1A","title":"A calculator with a memory","brief":"A rectangular steel plate is **12.5 cm** wide and **4 cm** high. Store each result in a variable with exactly the name shown.\n- `width` and `height`: the two dimensions\n- `area`: width times height\n- `perimeter`: the distance around the plate\n- `diagonal`: corner to corner, using `sqrt`\nEnd the lines for `width` and `height` with a semicolon. Leave the semicolon off the other three so their values print.","starter":"% Lab 1A: A calculator with a memory\n% Replace each [] with your own code, then press Run.\n\nwidth = [];\nheight = [];\n\narea = [];\nperimeter = [];\ndiagonal = [];\n","solution":"width = 12.5;\nheight = 4;\narea = width*height\nperimeter = 2*(width+height)\ndiagonal = sqrt(width^2 + height^2)\n","checks":[{"t":"var","name":"width"},{"t":"var","name":"height"},{"t":"var","name":"area"},{"t":"var","name":"perimeter"},{"t":"var","name":"diagonal"},{"t":"out","re":"area\\s*=","label":"The value of `area` is printed","hint":"Leave the semicolon off the end of the `area` line so MATLAB shows the result."},{"t":"code","re":"sqrt\\s*\\(","label":"Uses the `sqrt` function","hint":"Find the diagonal with sqrt( ... )."}]},{"id":"1B","title":"Built-in functions and order of operations","brief":"A ball is thrown at **20 m/s**, **35 degrees** above level ground. Use `g = 9.81`.\n- `angle_rad`: the launch angle converted to radians (multiply degrees by `pi/180`)\n- `t_flight`: time in the air, 2 v0 sin(angle) / g\n- `range`: distance travelled, v0² sin(2 × angle) / g\n- `h_max`: peak height, (v0 sin(angle))² / (2 g)\n`sin` expects radians. Watch the parentheses in the last formula.","starter":"% Lab 1B: Built-in functions and order of operations\nv0 = 20;          % launch speed (m/s)\nangle_deg = 35;   % launch angle (degrees)\ng = 9.81;         % gravity (m/s^2)\n\nangle_rad = [];\nt_flight = [];\nrange = [];\nh_max = [];\n","solution":"v0 = 20; angle_deg = 35; g = 9.81;\nangle_rad = angle_deg*pi/180;\nt_flight = 2*v0*sin(angle_rad)/g\nrange = v0^2*sin(2*angle_rad)/g\nh_max = (v0*sin(angle_rad))^2/(2*g)\n","checks":[{"t":"var","name":"angle_rad"},{"t":"var","name":"t_flight"},{"t":"var","name":"range"},{"t":"var","name":"h_max"},{"t":"code","re":"\\bpi\\b","label":"Uses the built-in constant `pi`","hint":"Use pi instead of typing 3.14."}]},{"id":"1C","title":"Read the error, fix the line","brief":"This script should analyze two resistors, but it has **four mistakes**. Press Run, read the red error message, fix that one line, and run again. Repeat until it runs clean.\nWhen it works, it creates `Rseries`, `Rparallel`, `I`, `P` and `Irms`. Do not change the formulas, only repair the typing mistakes.","starter":"% Lab 1C: Read the error, fix the line\nR1 = 220;     % ohms\nR2 = 470;     % ohms\nV = 9;        % volts\n\nRseries = R1 + r2;\nRparallel = (R1*R2)/(R1+R2;\nI = V / Rseries;\nP = I^2 Rseries;\nIrms = sqroot(P/Rseries);\n","solution":"R1 = 220; R2 = 470; V = 9;\nRseries = R1 + R2;\nRparallel = (R1*R2)/(R1+R2);\nI = V / Rseries;\nP = I^2 * Rseries;\nIrms = sqrt(P/Rseries);\n","checks":[{"t":"var","name":"Rseries"},{"t":"var","name":"Rparallel"},{"t":"var","name":"I"},{"t":"var","name":"P"},{"t":"var","name":"Irms"}]}]},{"id":"2","title":"Vectors and matrices","lesson":"matlab-lab02-lesson.html","summary":"Build row and column vectors, use the colon operator and linspace, and pick out elements, rows and columns by index.","exercises":[{"id":"2A","title":"Building vectors","brief":"Create these variables:\n- `v`: the row vector 3, 8, 1, 6, 2\n- `t`: from 0 to 5 in steps of 0.5, using the colon operator\n- `x`: 11 evenly spaced values from 0 to 1, using `linspace`\n- `n`: how many elements `t` has, using `numel`\n- `last`: the last element of `v`, using `end`\n- `middle`: elements 2 through 4 of `v`\n- `c`: `v` turned into a column vector","starter":"% Lab 2A: Building vectors\nv = [];\nt = [];\nx = [];\n\nn = [];\nlast = [];\nmiddle = [];\nc = [];\n","solution":"v = [3 8 1 6 2];\nt = 0:0.5:5;\nx = linspace(0,1,11);\nn = numel(t);\nlast = v(end);\nmiddle = v(2:4);\nc = v';\n","checks":[{"t":"var","name":"v"},{"t":"var","name":"t"},{"t":"var","name":"x"},{"t":"var","name":"n"},{"t":"var","name":"last"},{"t":"var","name":"middle"},{"t":"var","name":"c"},{"t":"code","re":"linspace\\s*\\(","label":"Uses `linspace`","hint":"Build x with linspace(first, last, count)."},{"t":"code","re":"\\(\\s*end\\s*\\)","label":"Uses `end` as an index","hint":"Get the last element with v(end), not v(5)."}]},{"id":"2B","title":"Rows, columns and submatrices","brief":"The matrix `A` is already typed in. Without retyping any numbers, create:\n- `r2`: the whole second row\n- `c3`: the whole third column\n- `e`: the single element in row 3, column 1\n- `S`: the 2-by-2 block from rows 1 to 2 and columns 2 to 3\nThen change the middle element of `A` (row 2, column 2) to **0**, and build `B` by adding the row 10, 11, 12 underneath `A`. Finally use `size` to store the number of rows and columns of `B` in `nr` and `nc`.","starter":"% Lab 2B: Rows, columns and submatrices\nA = [4 7 1\n     2 9 5\n     8 3 6];\n\nr2 = [];\nc3 = [];\ne = [];\nS = [];\n\n% change the middle element, then build B\n\n","solution":"A = [4 7 1; 2 9 5; 8 3 6];\nr2 = A(2,:);\nc3 = A(:,3);\ne = A(3,1);\nS = A(1:2,2:3);\nA(2,2) = 0;\nB = [A; 10 11 12];\n[nr, nc] = size(B);\n","checks":[{"t":"var","name":"r2"},{"t":"var","name":"c3"},{"t":"var","name":"e"},{"t":"var","name":"S"},{"t":"var","name":"A"},{"t":"var","name":"B"},{"t":"var","name":"nr"},{"t":"var","name":"nc"}]},{"id":"2C","title":"Editing a list of readings","brief":"`temps` holds a week of noon temperatures. Make these changes **in this order**:\n1. The third reading was mistyped. Change it to **76**.\n2. A new reading of **70** arrived. Add it to the end.\n3. The first reading is from the wrong week. Delete it.\nThen create `warm`, containing only the readings above 72, and `nwarm`, the number of warm readings.","starter":"% Lab 2C: Editing a list of readings\ntemps = [68 71 75 80 77 72 65];\n\n","solution":"temps = [68 71 75 80 77 72 65];\ntemps(3) = 76;\ntemps(end+1) = 70;\ntemps(1) = [];\nwarm = temps(temps > 72);\nnwarm = numel(warm);\n","checks":[{"t":"var","name":"temps","hint":"After the three edits, `temps` should have seven readings. Do the steps in the order given."},{"t":"var","name":"warm"},{"t":"var","name":"nwarm"}]}]},{"id":"3","title":"Element-by-element math and built-in functions","lesson":"matlab-lab03-lesson.html","summary":"Calculate with whole arrays at once using the dot operators, summarize data with sum, mean, max and sort, and tell element-wise math from matrix math.","exercises":[{"id":"3A","title":"One formula, many values","brief":"`x` is already defined. With no loops, create:\n- `y`: x² − 3x + 2 for every element of `x`\n- `z`: x times e to the power −x\n- `r`: `y` divided by (1 + x)\nEach result must be the same size as `x`.","starter":"% Lab 3A: One formula, many values\nx = 0:0.25:2;\n\ny = [];\nz = [];\nr = [];\n","solution":"x = 0:0.25:2;\ny = x.^2 - 3*x + 2;\nz = x .* exp(-x);\nr = y ./ (1 + x);\n","checks":[{"t":"var","name":"y"},{"t":"var","name":"z"},{"t":"var","name":"r"},{"t":"code","re":"\\.\\^","label":"Uses the element-wise power `.^`","hint":"Square every element with x.^2."},{"t":"code","re":"\\b(for|while)\\b","not":true,"label":"Uses no loops","hint":"Remove the loop: the dot operators work on the whole vector at once."}]},{"id":"3B","title":"Summarizing measurements","brief":"Seven students measured the same 10 mm rod. From `d`, create:\n- `avg`: the mean\n- `spread`: the standard deviation\n- `biggest` and `where`: the largest reading and its position, from one call to `max`\n- `dev`: each reading minus the mean\n- `total`: the sum of all readings\n- `sorted`: the readings from largest to smallest","starter":"% Lab 3B: Summarizing measurements\nd = [9.8 10.1 9.9 10.4 10.0 9.7 10.2];   % mm\n\n","solution":"d = [9.8 10.1 9.9 10.4 10.0 9.7 10.2];\navg = mean(d);\nspread = std(d);\n[biggest, where] = max(d);\ndev = d - avg;\ntotal = sum(d);\nsorted = sort(d, 'descend');\n","checks":[{"t":"var","name":"avg"},{"t":"var","name":"spread"},{"t":"var","name":"biggest"},{"t":"var","name":"where"},{"t":"var","name":"dev"},{"t":"var","name":"total"},{"t":"var","name":"sorted"}]},{"id":"3C","title":"Matrix math or element math?","brief":"`A` and `B` are defined for you. Create:\n- `P`: the matrix product of `A` and `B`\n- `E`: `A` and `B` multiplied element by element\n- `Q`: every element of `A` squared\n- `T`: the transpose of `A`\n- `D`: the determinant of `A`\n- `x`: the solution of A x = b, using the backslash operator","starter":"% Lab 3C: Matrix math or element math?\nA = [2 1; 1 3];\nB = [4 0; 1 5];\nb = [7; 11];\n\n","solution":"A = [2 1; 1 3]; B = [4 0; 1 5]; b = [7; 11];\nP = A*B;\nE = A.*B;\nQ = A.^2;\nT = A';\nD = det(A);\nx = A\\b;\n","checks":[{"t":"var","name":"P","hint":"`P` should be the matrix product, A*B."},{"t":"var","name":"E","hint":"`E` should multiply matching elements, A.*B."},{"t":"var","name":"Q","hint":"`Q` should square each element, A.^2. A^2 means A*A."},{"t":"var","name":"T"},{"t":"var","name":"D"},{"t":"var","name":"x"},{"t":"code","re":"\\\\","label":"Uses the backslash operator","hint":"Solve with x = A\\b."}]}]},{"id":"4","title":"Plotting","lesson":"matlab-lab04-lesson.html","summary":"Draw line plots, label them properly, put several curves on one set of axes, and arrange subplots.","exercises":[{"id":"4A","title":"A labeled plot","brief":"A struck tuning fork gives a decaying vibration, y = 5 e^(−2t) cos(10t).\n- Create `t`: 200 points from 0 to 2 seconds\n- Create `y` from the formula\n- Plot `y` against `t`\n- Add an x-axis label, a y-axis label and a title\n- Turn the grid on","starter":"% Lab 4A: A labeled plot\nt = [];\ny = [];\n\n","solution":"t = linspace(0,2,200);\ny = 5*exp(-2*t).*cos(10*t);\nplot(t, y)\nxlabel('Time (s)')\nylabel('Displacement (mm)')\ntitle('Decaying vibration')\ngrid on\n","checks":[{"t":"var","name":"t"},{"t":"var","name":"y"},{"t":"fig","label":"The plot shows `y` against `t`","minSeries":1,"matchData":true},{"t":"fig","label":"Both axes are labeled","xlabel":true,"ylabel":true},{"t":"fig","label":"The plot has a title","title":true},{"t":"fig","label":"The grid is on","grid":true}]},{"id":"4B","title":"Two curves, one set of axes","brief":"Compare charging and discharging of a capacitor on one plot.\n- `t`: 100 points from 0 to 5\n- `vc`: 1 − e^(−t), drawn as a **solid blue** line\n- `vd`: e^(−t), drawn as a **dashed red** line\n- Use `hold on` so the second curve does not erase the first\n- Add axis labels and a legend naming the two curves","starter":"% Lab 4B: Two curves, one set of axes\nt = linspace(0, 5, 100);\nvc = [];\nvd = [];\n\n","solution":"t = linspace(0,5,100);\nvc = 1 - exp(-t);\nvd = exp(-t);\nplot(t, vc, 'b-')\nhold on\nplot(t, vd, 'r--')\nhold off\nxlabel('Time (s)')\nylabel('Voltage (V)')\nlegend('charging', 'discharging')\n","checks":[{"t":"var","name":"vc"},{"t":"var","name":"vd"},{"t":"fig","label":"Both curves appear on the same axes","minSeries":2,"matchData":true},{"t":"fig","label":"Both axes are labeled","xlabel":true,"ylabel":true},{"t":"fig","label":"The plot has a legend","legend":true},{"t":"code","re":"['\"][^'\"]*--[^'\"]*['\"]","str":true,"label":"One curve uses a dashed line style","hint":"Add a line style such as 'r--' as the third input to plot."}]},{"id":"4C","title":"Stacked subplots","brief":"A cart moves so that its position is x = 2t² and its velocity is v = 4t.\n- `t`: from 0 to 3 in steps of 0.1\n- Top subplot: position against time\n- Bottom subplot: velocity against time\n- Give **each** subplot a title and a y-axis label, and label the x-axis of the bottom one\nUse `subplot(2,1,1)` and `subplot(2,1,2)`.","starter":"% Lab 4C: Stacked subplots\nt = 0:0.1:3;\nx = [];\nv = [];\n\n","solution":"t = 0:0.1:3;\nx = 2*t.^2;\nv = 4*t;\nsubplot(2,1,1)\nplot(t, x)\ntitle('Position')\nylabel('x (m)')\nsubplot(2,1,2)\nplot(t, v)\ntitle('Velocity')\nylabel('v (m/s)')\nxlabel('Time (s)')\n","checks":[{"t":"var","name":"x"},{"t":"var","name":"v"},{"t":"fig","label":"The figure has two subplots","minAxes":2},{"t":"fig","label":"Position and velocity are both plotted","minAxes":2,"matchData":true},{"t":"fig","label":"Each subplot has a title","minAxes":2,"all":true,"title":true},{"t":"fig","label":"Each subplot has a y-axis label","minAxes":2,"all":true,"ylabel":true}]}]},{"id":"5","title":"Scripts, output and input","lesson":"matlab-lab05-lesson.html","summary":"Print readable results with disp and fprintf, control decimal places, print tables, and ask the user for values with input.","exercises":[{"id":"5A","title":"A readable report","brief":"The three variables at the top are given. Use `fprintf` to print exactly these three lines, with the values taken from the variables (do not type the numbers into the text):\n- `Unit: Pump 3`\n- `Flow rate: 12.35 L/s` (two decimal places)\n- `Checked 4 times`\nEach line must end with `\\n` so the next one starts on a new line.","starter":"% Lab 5A: A readable report\nunit = 'Pump 3';\nflow = 12.3456;     % L/s\nchecks = 4;\n\n","solution":"unit = 'Pump 3'; flow = 12.3456; checks = 4;\nfprintf('Unit: %s\\n', unit);\nfprintf('Flow rate: %.2f L/s\\n', flow);\nfprintf('Checked %d times\\n', checks);\n","checks":[{"t":"out","has":"Unit: Pump 3","label":"Prints the unit name"},{"t":"out","has":"Flow rate: 12.35 L/s","label":"Prints the flow rate with two decimals","hint":"Use %.2f for a number with two decimal places."},{"t":"out","has":"Checked 4 times","label":"Prints the number of checks","hint":"Use %d for a whole number."},{"t":"code","re":"fprintf\\s*\\(","label":"Uses `fprintf`","hint":"Print with fprintf."},{"t":"code","re":"%\\.2f","str":true,"label":"Uses the `%.2f` format","hint":"Let fprintf round the value: put %.2f in the text and pass flow after it."},{"t":"code","re":"12\\.35","str":true,"not":true,"label":"Takes the value from the variable","hint":"Do not type 12.35 into the text. Use a placeholder and the variable flow."}]},{"id":"5B","title":"Printing a table","brief":"Convert the temperatures in `C` to Fahrenheit (F = 9/5 C + 32) and store them in `F`. Then print a heading line and one line per temperature, like this:\n`  Celsius  Fahrenheit`\n`      0.0        32.0`\n`     25.0        77.0`\nUse one `fprintf` for all the rows by passing it `[C; F]`. Every number shows one decimal place.","starter":"% Lab 5B: Printing a table\nC = [0 25 50 75 100];\nF = [];\n\n","solution":"C = [0 25 50 75 100];\nF = 9/5*C + 32;\nfprintf('  Celsius  Fahrenheit\\n');\nfprintf('%9.1f  %10.1f\\n', [C; F]);\n","checks":[{"t":"var","name":"F"},{"t":"out","re":"celsius\\s+fahrenheit","label":"Prints the heading line"},{"t":"out","has":"25.0 77.0","label":"Prints the 25 degree row","hint":"Each row should show the Celsius value then the Fahrenheit value, each with one decimal place. If the numbers come out in the wrong order, pass [C; F] to fprintf."},{"t":"out","has":"100.0 212.0","label":"Prints the 100 degree row"},{"t":"out","re":"0\\.0\\s+32\\.0\\s*\\n\\s*25\\.0","label":"Each row is on its own line","hint":"End the format text with \\n."}]},{"id":"5C","title":"Asking for values","brief":"Write a script that asks the user for a cylinder's radius and height, then reports its volume.\n- `r = input('Radius (m): ');`\n- `h`: ask for the height in the same way\n- `volume`: pi r² h\n- Print `Volume: 282.74 m^3` style output: the word Volume, a colon, the value to two decimals, then the units\nWhen you press Check my work, the checker answers **3** and **10** for you.","starter":"% Lab 5C: Asking for values\n\n","inputs":["3","10"],"solution":"r = input('Radius (m): ');\nh = input('Height (m): ');\nvolume = pi*r^2*h;\nfprintf('Volume: %.2f m^3\\n', volume);\n","checks":[{"t":"var","name":"r"},{"t":"var","name":"h"},{"t":"var","name":"volume"},{"t":"out","has":"Volume: 282.74 m^3","label":"Prints the volume to two decimals with units"},{"t":"code","re":"input\\s*\\(","label":"Uses `input`","hint":"Ask for each value with input."},{"t":"case","inputs":["1","2"],"vars":["volume"],"out":"Volume: 6.28 m^3","label":"Works for a different radius and height"}]}]},{"id":"6","title":"Decisions","lesson":"matlab-lab06-lesson.html","summary":"Compare values, combine conditions with and, or and not, choose between actions with if and switch, and select data with logical tests.","exercises":[{"id":"6A","title":"Letter grades","brief":"Ask for a score with `score = input('Score: ');` and set the text variable `grade`:\n- 90 or above: `'A'`\n- 80 up to 90: `'B'`\n- 70 up to 80: `'C'`\n- below 70: `'F'`\nThen print it, for example `Grade: B`. Use one `if` with `elseif` and `else`. The checker tries several scores.","starter":"% Lab 6A: Letter grades\nscore = input('Score: ');\n\n","inputs":["85"],"solution":"score = input('Score: ');\nif score >= 90\n grade = 'A';\nelseif score >= 80\n grade = 'B';\nelseif score >= 70\n grade = 'C';\nelse\n grade = 'F';\nend\nfprintf('Grade: %s\\n', grade);\n","checks":[{"t":"var","name":"grade","label":"A score of 85 gives a B"},{"t":"out","has":"Grade: B","label":"Prints the grade"},{"t":"case","inputs":["95"],"vars":["grade"],"label":"A score of 95 gives an A"},{"t":"case","inputs":["90"],"vars":["grade"],"label":"A score of exactly 90 gives an A","hint":"Check whether you used >= or >."},{"t":"case","inputs":["72.5"],"vars":["grade"],"label":"A score of 72.5 gives a C"},{"t":"case","inputs":["40"],"vars":["grade"],"label":"A score of 40 gives an F"},{"t":"code","re":"\\belseif\\b","label":"Uses `elseif`","hint":"Chain the tests with elseif so only one branch runs."}]},{"id":"6B","title":"Two conditions at once","brief":"A tank is safe only when its pressure is **below 150** and its temperature is **from 20 to 80 inclusive**.\n- Ask for `P` and then `T` with `input`\n- Set `safe` to true or false using one logical expression\n- Set `status` to `'OK'` if it is safe and `'ALARM'` otherwise, and print it\nThe checker tries several combinations.","starter":"% Lab 6B: Two conditions at once\nP = input('Pressure (kPa): ');\nT = input('Temperature (C): ');\n\n","inputs":["120","50"],"solution":"P = input('Pressure (kPa): ');\nT = input('Temperature (C): ');\nsafe = P \u003c 150 && T >= 20 && T \u003c= 80;\nif safe\n status = 'OK';\nelse\n status = 'ALARM';\nend\ndisp(status)\n","checks":[{"t":"var","name":"safe","label":"P = 120, T = 50 is safe"},{"t":"var","name":"status","label":"`status` is OK for a safe tank"},{"t":"out","has":"OK","label":"Prints the status"},{"t":"case","inputs":["160","50"],"vars":["safe","status"],"label":"P = 160, T = 50 raises the alarm"},{"t":"case","inputs":["120","95"],"vars":["safe","status"],"label":"P = 120, T = 95 raises the alarm"},{"t":"case","inputs":["120","10"],"vars":["safe","status"],"label":"P = 120, T = 10 raises the alarm"},{"t":"case","inputs":["149","80"],"vars":["safe","status"],"label":"P = 149, T = 80 is safe","hint":"The temperature range includes 80. Check \u003c= against \u003c."},{"t":"case","inputs":["150","50"],"vars":["safe","status"],"label":"P = 150, T = 50 raises the alarm","hint":"The pressure must be below 150, not equal to it."}]},{"id":"6C","title":"Tests on a whole vector","brief":"`v` holds sensor readings. Without loops, create:\n- `nHigh`: how many readings are above 10\n- `inRange`: the readings from 2 to 10 inclusive\n- `firstHigh`: the position of the first reading above 10, using `find`\n- `anyNeg`: true if any reading is negative\nFinally, replace every negative reading in `v` with 0.","starter":"% Lab 6C: Tests on a whole vector\nv = [4.2 -1 11.5 7.3 0.5 12.8 -0.3 9.9 2 10];\n\n","solution":"v = [4.2 -1 11.5 7.3 0.5 12.8 -0.3 9.9 2 10];\nnHigh = sum(v > 10);\ninRange = v(v >= 2 & v \u003c= 10);\nfirstHigh = find(v > 10, 1);\nanyNeg = any(v \u003c 0);\nv(v \u003c 0) = 0;\n","checks":[{"t":"var","name":"nHigh"},{"t":"var","name":"inRange"},{"t":"var","name":"firstHigh"},{"t":"var","name":"anyNeg"},{"t":"var","name":"v","label":"Negative readings in `v` are replaced with 0","hint":"Use v(v \u003c 0) = 0. The other readings must stay as they were."},{"t":"code","re":"\\b(for|while)\\b","not":true,"label":"Uses no loops","hint":"Every part can be done with a logical test on the whole vector."}]}]},{"id":"7","title":"Loops","lesson":"matlab-lab07-lesson.html","summary":"Repeat work with for and while loops, keep running totals, fill arrays one element at a time, and know when a loop is not needed.","exercises":[{"id":"7A","title":"Counting loops","brief":"Use `for` loops to create:\n- `total`: the sum of the squares of the whole numbers from 1 to 50. Start with `total = 0` and add one term each pass.\n- `f`: the first 12 Fibonacci numbers as a 1-by-12 row vector. The first two are 1 and 1, and each later one is the sum of the two before it. Create `f` with `ones(1,12)` first.","starter":"% Lab 7A: Counting loops\ntotal = 0;\n\nf = ones(1, 12);\n\n","solution":"total = 0;\nfor k = 1:50\n total = total + k^2;\nend\nf = ones(1,12);\nfor k = 3:12\n f(k) = f(k-1) + f(k-2);\nend\n","checks":[{"t":"var","name":"total"},{"t":"var","name":"f"},{"t":"code","re":"\\bfor\\b","label":"Uses a `for` loop","hint":"This exercise is practice in writing for loops."}]},{"id":"7B","title":"Repeat until done","brief":"A ball is dropped from **10 m**. After each bounce it reaches **70%** of its previous height. Use a `while` loop to find:\n- `n`: the number of bounces until the height is first **below 0.5 m**\n- `h`: that final height\nStart with `h = 10` and `n = 0`.","starter":"% Lab 7B: Repeat until done\nh = 10;     % starting height (m)\nn = 0;      % number of bounces so far\n\n","solution":"h = 10; n = 0;\nwhile h >= 0.5\n h = 0.7*h;\n n = n + 1;\nend\n","checks":[{"t":"var","name":"n"},{"t":"var","name":"h"},{"t":"code","re":"\\bwhile\\b","label":"Uses a `while` loop","hint":"You do not know the number of bounces in advance, so use while."}]},{"id":"7C","title":"A loop with a decision inside","brief":"`speed` holds a car's speed in m/s, measured every `dt = 2` seconds. Use one `for` loop over the readings to build:\n- `dist`: distance travelled so far at each reading. `dist(1)` is 0, and each later value adds the average of the two speeds times `dt`: dist(k) = dist(k−1) + (speed(k) + speed(k−1))/2 × dt\n- `nFast`: how many readings are above 25 m/s, counted with an `if` inside the loop\nPreallocate `dist` with `zeros`.","starter":"% Lab 7C: A loop with a decision inside\nspeed = [0 8 15 22 27 30 28 24 26 31 18 5];   % m/s\ndt = 2;                                        % s\n\n","solution":"speed = [0 8 15 22 27 30 28 24 26 31 18 5]; dt = 2;\ndist = zeros(size(speed)); nFast = 0;\nfor k = 1:numel(speed)\n if k > 1\n  dist(k) = dist(k-1) + (speed(k)+speed(k-1))/2*dt;\n end\n if speed(k) > 25\n  nFast = nFast + 1;\n end\nend\n","checks":[{"t":"var","name":"dist"},{"t":"var","name":"nFast"},{"t":"code","re":"\\bfor\\b","label":"Uses a `for` loop"},{"t":"code","re":"\\bif\\b","label":"Uses an `if` inside the loop"},{"t":"code","re":"zeros\\s*\\(","label":"Preallocates with `zeros`","hint":"Create dist with zeros before the loop."}]}]},{"id":"8","title":"Writing functions","lesson":"matlab-lab08-lesson.html","summary":"Package a calculation as a function with inputs and outputs, return more than one result, and write short anonymous functions.","exercises":[{"id":"8A","title":"Your first function","brief":"At the bottom of the script, write a function `circle_area` that takes a radius and returns the area, pi r². It must also work when the radius is a vector.\nIn the script part above it, use your function to create:\n- `a1`: the area for a radius of 2\n- `areas`: the areas for the radii 1, 2 and 3 in one call","starter":"% Lab 8A: Your first function\na1 = [];\nareas = [];\n\n% ---- functions go below this line ----\nfunction a = circle_area(r)\n    a = [];\nend\n","solution":"a1 = circle_area(2);\nareas = circle_area([1 2 3]);\nfunction a = circle_area(r)\n a = pi*r.^2;\nend\n","checks":[{"t":"expr","e":"circle_area(5)","label":"`circle_area(5)` returns the right area"},{"t":"expr","e":"circle_area([0.5 4])","label":"`circle_area` works on a vector","hint":"Use .^ inside the function so every radius is squared."},{"t":"var","name":"a1"},{"t":"var","name":"areas"},{"t":"code","re":"circle_area\\s*\\(\\s*\\[","label":"Calls the function with a vector"}]},{"id":"8B","title":"Two outputs","brief":"Write a function `to_polar` that takes `x` and `y` and returns two outputs:\n- `r`: the distance from the origin\n- `theta`: the angle in **degrees**, using `atan2d(y, x)`\nIn the script part, call it once for the point (3, 4) and store the results in `r1` and `th1`, then once for (−2, 2) and store them in `r2` and `th2`.","starter":"% Lab 8B: Two outputs\n\n% ---- functions go below this line ----\n\n","solution":"[r1, th1] = to_polar(3, 4);\n[r2, th2] = to_polar(-2, 2);\nfunction [r, theta] = to_polar(x, y)\n r = sqrt(x.^2 + y.^2);\n theta = atan2d(y, x);\nend\n","checks":[{"t":"expr","e":"to_polar(5, 12)","label":"`to_polar(5, 12)` returns the right distance"},{"t":"var","name":"r1"},{"t":"var","name":"th1"},{"t":"var","name":"r2"},{"t":"var","name":"th2"},{"t":"code","re":"function\\s*\\[","label":"The function declares two outputs","hint":"Start it with: function [r, theta] = to_polar(x, y)"}]},{"id":"8C","title":"Anonymous functions","brief":"Create an anonymous function `f` for f(x) = x² − 4x + 1 that works on vectors. Then create:\n- `y3`: f at x = 3\n- `xs`: 50 points from 0 to 4, and `ys`: f at every one of them\n- `ymin` and `xmin`: the smallest value in `ys` and the x where it happens","starter":"% Lab 8C: Anonymous functions\nf = [];\n\n","solution":"f = @(x) x.^2 - 4*x + 1;\ny3 = f(3);\nxs = linspace(0,4,50);\nys = f(xs);\n[ymin, k] = min(ys);\nxmin = xs(k);\n","checks":[{"t":"expr","e":"f(10)","label":"`f(10)` gives the right value"},{"t":"expr","e":"f([0 1 2])","label":"`f` works on a vector","hint":"Use .^ in the function."},{"t":"var","name":"y3"},{"t":"var","name":"xs"},{"t":"var","name":"ys"},{"t":"var","name":"ymin"},{"t":"var","name":"xmin"},{"t":"code","re":"@\\s*\\(","label":"Uses an anonymous function","hint":"Write f = @(x) ..."}]}]},{"id":"9","title":"Data and curve fitting","lesson":"matlab-lab09-lesson.html","summary":"Solve systems of linear equations, fit lines and curves to measured data with polyfit, and read between data points with interp1.","exercises":[{"id":"9A","title":"Three equations, three unknowns","brief":"Loop analysis of a circuit gives these equations for the currents in amps:\n- 15 I1 − 5 I2 = 10\n- −5 I1 + 20 I2 − 10 I3 = 0\n- −10 I2 + 25 I3 = −5\nCreate the coefficient matrix `A` (3-by-3), the column vector `b`, and solve for `I` with the backslash operator. Then create `check`, equal to `A*I - b`, which should be all zeros or very nearly.","starter":"% Lab 9A: Three equations, three unknowns\nA = [];\nb = [];\n\n","solution":"A = [15 -5 0; -5 20 -10; 0 -10 25];\nb = [10; 0; -5];\nI = A\\b;\ncheck = A*I - b;\n","checks":[{"t":"var","name":"A"},{"t":"var","name":"b"},{"t":"var","name":"I"},{"t":"var","name":"check","tol":1e-9},{"t":"code","re":"\\\\","label":"Uses the backslash operator"}]},{"id":"9B","title":"Fitting a line to data","brief":"A spring was loaded with the forces in `F` and stretched by the amounts in `x`.\n- `p`: the best-fit straight line of `x` against `F`, from `polyfit`\n- `k`: the spring stiffness in N/mm, which is 1 divided by the slope `p(1)`\n- `x12`: the stretch the line predicts for a force of 12 N, using `polyval`\nPlot the data as **markers only** and the fitted line as a line on the same axes, with axis labels and a legend.","starter":"% Lab 9B: Fitting a line to data\nF = [0 2 4 6 8 10];              % force (N)\nx = [0.1 4.2 7.8 12.3 15.9 20.2];   % stretch (mm)\n\n","solution":"F = [0 2 4 6 8 10]; x = [0.1 4.2 7.8 12.3 15.9 20.2];\np = polyfit(F, x, 1);\nk = 1/p(1);\nx12 = polyval(p, 12);\nplot(F, x, 'ko')\nhold on\nFf = linspace(0, 12, 50);\nplot(Ff, polyval(p, Ff), 'b-')\nhold off\nxlabel('Force (N)'); ylabel('Stretch (mm)'); legend('data', 'fit')\n","checks":[{"t":"var","name":"p"},{"t":"var","name":"k"},{"t":"var","name":"x12"},{"t":"fig","label":"The data and the fitted line are on the same axes","minSeries":2},{"t":"fig","label":"The data is drawn with markers","marker":true},{"t":"fig","label":"The plot has axis labels and a legend","xlabel":true,"ylabel":true,"legend":true}]},{"id":"9C","title":"Reading between the points","brief":"A calibration table gives a sensor's temperature at six voltages. Use `interp1` to create:\n- `T1`: the temperature at 2.5 V, by straight-line interpolation\n- `Tq`: the temperatures at the three voltages in `vq`\n- `Ts`: the temperature at 2.5 V using the `'spline'` method","starter":"% Lab 9C: Reading between the points\nV = [0 1 2 3 4 5];              % volts\nT = [20 41 66 95 128 165];      % deg C\nvq = [0.5 1.75 4.2];\n\n","solution":"V = [0 1 2 3 4 5]; T = [20 41 66 95 128 165]; vq = [0.5 1.75 4.2];\nT1 = interp1(V, T, 2.5);\nTq = interp1(V, T, vq);\nTs = interp1(V, T, 2.5, 'spline');\n","checks":[{"t":"var","name":"T1"},{"t":"var","name":"Tq"},{"t":"var","name":"Ts"}]}]},{"id":"10","title":"Numerical methods","lesson":"matlab-lab10-lesson.html","summary":"Find where a function is zero with fzero, compute areas with trapz and integral, and solve a differential equation with ode45.","exercises":[{"id":"10A","title":"Finding roots","brief":"Use `fzero` to create:\n- `r1`: the solution of cos(x) = x. Rewrite it as cos(x) − x = 0 and start the search at 1.\n- `r2`: the root of x³ − 2x − 5 between 2 and 3. Give `fzero` the interval `[2 3]`.\n- `c1`: the value of cos(r1) − r1, which should be zero or very nearly","starter":"% Lab 10A: Finding roots\n\n","solution":"r1 = fzero(@(x) cos(x) - x, 1);\nr2 = fzero(@(x) x^3 - 2*x - 5, [2 3]);\nc1 = cos(r1) - r1;\n","checks":[{"t":"var","name":"r1","tol":0.000001},{"t":"var","name":"r2","tol":0.000001},{"t":"var","name":"c1","tol":0.000001,"label":"`c1` confirms the root"},{"t":"code","re":"fzero\\s*\\(","label":"Uses `fzero`"}]},{"id":"10B","title":"Area under a curve","brief":"The force on a piston is F(x) = 200 x e^(−x) newtons, and the work done is the area under F from x = 0 to x = 3 metres.\n- `F`: an anonymous function for the force that works on vectors\n- `W`: the work from `integral`\n- `x`: 31 points from 0 to 3, and `Wt`: the work estimated by `trapz` on those points\n- `err`: the difference `Wt - W`","starter":"% Lab 10B: Area under a curve\n\n","solution":"F = @(x) 200*x.*exp(-x);\nW = integral(F, 0, 3);\nx = linspace(0, 3, 31);\nWt = trapz(x, F(x));\nerr = Wt - W;\n","checks":[{"t":"expr","e":"F([1 2])","label":"`F` works on a vector","hint":"Use .* between x and exp(-x)."},{"t":"var","name":"W","tol":0.000001},{"t":"var","name":"x"},{"t":"var","name":"Wt"},{"t":"var","name":"err","tol":0.0001}]},{"id":"10C","title":"Solving a differential equation","brief":"A part at **90 °C** cools in **20 °C** air. Its temperature obeys dT/dt = −0.1 (T − 20), with t in minutes.\n- Solve it from t = 0 to 30 with `[t, T] = ode45(...)`\n- `Tend`: the temperature at the end, `T(end)`\n- `Texact`: the exact answer at t = 30, 20 + 70 e^(−3)\n- Plot `T` against `t` with axis labels and a title","starter":"% Lab 10C: Solving a differential equation\n\n","solution":"[t, T] = ode45(@(t, T) -0.1*(T - 20), [0 30], 90);\nTend = T(end);\nTexact = 20 + 70*exp(-3);\nplot(t, T)\nxlabel('Time (min)'); ylabel('Temperature (deg C)'); title('Cooling')\n","checks":[{"t":"var","name":"Tend","tol":0.002,"hint":"`Tend` should be close to 23.5. Check the equation, the time span [0 30] and the starting value 90."},{"t":"var","name":"Texact"},{"t":"code","re":"ode45\\s*\\(","label":"Uses `ode45`"},{"t":"fig","label":"The solution is plotted","minSeries":1},{"t":"fig","label":"The plot has axis labels and a title","xlabel":true,"ylabel":true,"title":true}]}]}]};
+  var REF = [{"cat":"Getting started","lab":"1","items":[["x = 5","Store a value in a variable","x = 5"],["x = 5;","A semicolon hides the printout","x = 5;"],["x","Show a variable","x = 5; x"],["% note","Comment: MATLAB ignores the rest of the line","r = 2;   % radius in metres"],["+  -  *  /  ^","Add, subtract, multiply, divide, power","(3 + 4) * 2^2 / 7"],["ans","Holds the last result that was not stored","6 * 7"],["clear","Remove all variables","clear"],["clc","Wipe the Command Window","clc"],["who","List the variables that exist","a = 1; b = 2; who"],["format long","Show more decimal places (format short to go back)","format long; pi\nformat short"]]},{"cat":"Math functions","lab":"1","items":[["pi","The constant 3.14159…","2 * pi"],["sqrt(x)","Square root","sqrt(49)"],["abs(x)","Absolute value","abs(-3.2)"],["exp(x)","e to the power x","exp(1)"],["log(x)  log10(x)","Natural log, base-10 log","log10(1000)"],["sin(x)  cos(x)  tan(x)","Trig functions, angle in radians","sin(pi/6)"],["sind(x)  cosd(x)  tand(x)","Trig functions, angle in degrees","sind(30)"],["asin(x)  acos(x)  atan(x)","Inverse trig, result in radians","atan(1)"],["atan2(y, x)  atan2d(y, x)","Angle of the point (x, y), all four quadrants","atan2d(1, -1)"],["round(x)  floor(x)  ceil(x)","Nearest, next lower, next higher whole number","round(7.68)"],["round(x, n)","Round to n decimal places","round(pi, 2)"],["mod(a, b)","Remainder after dividing a by b","mod(17, 5)"]]},{"cat":"Building arrays","lab":"2","items":[["[1 2 3]","Row vector","v = [1 2 3]"],["[1; 2; 3]","Column vector (semicolon starts a new row)","c = [1; 2; 3]"],["[1 2; 3 4]","Matrix, typed row by row","A = [1 2; 3 4]"],["a:b","From a to b in steps of 1","1:5"],["a:s:b","From a to b in steps of s","0:0.25:1"],["linspace(a, b, n)","n evenly spaced values from a to b","linspace(0, 1, 5)"],["zeros(r, c)  ones(r, c)","Array of zeros or ones","zeros(2, 3)"],["eye(n)","Identity matrix","eye(3)"],["rand(r, c)","Random numbers between 0 and 1","rand(1, 3)"],["v'","Transpose: swap rows and columns","[1 2 3]'"],["[a, b]  [a; b]","Join arrays side by side, or stacked","a = [1 2]; b = [3 4]; [a; b]"]]},{"cat":"Indexing","lab":"2","items":[["v(k)","Element k (counting starts at 1)","v = [3 8 1 6]; v(2)"],["v(end)","Last element","v = [3 8 1 6]; v(end)"],["v(a:b)","A range of elements","v = [3 8 1 6]; v(2:3)"],["A(r, c)","Element in row r, column c","A = [1 2; 3 4]; A(2, 1)"],["A(r, :)  A(:, c)","A whole row, a whole column","A = [1 2; 3 4]; A(:, 2)"],["v(k) = x","Change one element","v = [3 8 1]; v(2) = 0"],["v(end+1) = x","Add an element at the end","v = [3 8 1]; v(end+1) = 9"],["v(k) = []","Delete an element","v = [3 8 1]; v(1) = []"],["v(v > 5)","Elements that pass a test","v = [3 8 1 6]; v(v > 5)"],["numel(v)  length(v)","Number of elements","numel([3 8 1 6])"],["size(A)","Rows and columns","size(zeros(2, 3))"],["[nr, nc] = size(A)","Rows and columns in separate variables","[nr, nc] = size(zeros(2, 3))"]]},{"cat":"Math on arrays","lab":"3","items":[["a + b   a - b","Add or subtract matching elements","[1 2 3] + [10 20 30]"],["3 * v   v / 2   v + 1","A single number is applied to every element","3 * [1 2 3]"],["a .* b","Multiply matching elements","[1 2 3] .* [4 5 6]"],["a ./ b","Divide matching elements","[8 9 10] ./ [2 3 5]"],["v .^ 2","Raise every element to a power","[1 2 3] .^ 2"],["A * B","Matrix multiplication","[1 2; 3 4] * [5; 6]"],["A \\ b","Solve the equations A x = b","[2 1; 1 3] \\ [11; 13]"],["det(A)  inv(A)","Determinant, inverse","det([1 2; 3 4])"]]},{"cat":"Summarizing data","lab":"3","items":[["sum(v)  prod(v)","Total, product","sum([4 8 15])"],["mean(v)  median(v)","Average, middle value","mean([4 8 15])"],["max(v)  min(v)","Largest, smallest","max([4 8 15])"],["[m, k] = max(v)","Largest value and its position","[m, k] = max([4 15 8])"],["std(v)","Standard deviation","std([2 4 4 4 5 5 7 9])"],["sort(v)","In order (add 'descend' to reverse)","sort([4 15 8])"],["cumsum(v)","Running total","cumsum([1 2 3 4])"],["diff(v)","Differences between neighbors","diff([1 4 9 16])"]]},{"cat":"Plotting","lab":"4","items":[["plot(x, y)","Line plot","x = linspace(0, 2*pi, 100);\nplot(x, sin(x))"],["plot(x, y, 'r--o')","Color, line style and marker","x = 0:5;\nplot(x, x.^2, 'r--o')"],["plot(x, y, 'LineWidth', 2)","Thicker line","x = 0:5;\nplot(x, x.^2, 'LineWidth', 2)"],["xlabel('..')  ylabel('..')  title('..')","Axis labels and title","plot(0:5, (0:5).^2)\nxlabel('Time (s)'); ylabel('Distance (m)'); title('Motion')"],["grid on","Grid lines","plot(0:5, (0:5).^2)\ngrid on"],["hold on   hold off","Keep the current plot and add to it","x = linspace(0, 6, 100);\nplot(x, sin(x))\nhold on\nplot(x, cos(x), 'r--')\nhold off"],["legend('a', 'b')","Name the curves, in plotting order","x = linspace(0, 6, 100);\nplot(x, sin(x), x, cos(x))\nlegend('sin', 'cos')"],["xlim([a b])  ylim([a b])","Set the axis range","plot(0:10, (0:10).^2)\nxlim([0 5])"],["axis equal","Same scale on both axes","t = linspace(0, 2*pi, 100);\nplot(cos(t), sin(t))\naxis equal"],["subplot(r, c, k)","Several plots in a grid; k picks the cell","subplot(2,1,1); plot(0:5, 0:5)\nsubplot(2,1,2); plot(0:5, (0:5).^2)"],["figure(n)","Make or switch to figure n","figure(2)\nplot([1 3 2])"],["close all","Remove all figures","close all"],["bar(y)  stem(x, y)  scatter(x, y)","Bar chart, stem plot, unconnected points","bar([4 7 2 9])"],["semilogx  semilogy  loglog","Plots with logarithmic axes","f = logspace(0, 4, 50);\nsemilogx(f, 1 ./ (1 + f/100))"]]},{"cat":"Output and input","lab":"5","items":[["disp(x)","Print a value or text, with no name","disp('Done')"],["fprintf('text\\n')","Print text; \\n ends the line","fprintf('Hello\\n')"],["fprintf('%d %f %s\\n', ...)","Placeholders: whole number, decimal, text","fprintf('%d parts weigh %f kg (%s)\\n', 3, 2.5, 'steel')"],["fprintf('%.2f\\n', x)","Two decimal places","fprintf('%.2f\\n', pi)"],["fprintf('%8.2f\\n', x)","Fixed width of 8, for lining up columns","fprintf('%8.2f\\n', [3.14159 1234.5])"],["fprintf('%d  %.1f\\n', [a; b])","A two-column table from two vectors","fprintf('%d  %.1f\\n', [1 2 3; 1.5 2.5 3.5])"],["num2str(x)","Turn a number into text","disp(['Speed: ' num2str(12.5) ' m/s'])"],["x = input('Prompt: ');","Ask the user for a number",""],["s = input('Prompt: ', 's');","Ask the user for text",""]]},{"cat":"Decisions","lab":"6","items":[["\u003c  \u003c=  >  >=  ==  ~=","Compare; the result is 1 (true) or 0 (false)","7 >= 5"],["&&   ||   ~","And, or, not (single values)","x = 15; x >= 10 && x \u003c= 20"],["&   |","And, or (element by element on arrays)","v = [1 5 9]; v > 2 & v \u003c 8"],["if cond ... end","Run a block only when cond is true","x = 3;\nif x > 0\n    disp('positive')\nend"],["if ... else ... end","Choose between two blocks","x = -2;\nif x >= 0\n    disp('non-negative')\nelse\n    disp('negative')\nend"],["if ... elseif ... else ... end","Choose among several; the first true test wins","s = 85;\nif s >= 90\n    g = 'A'\nelseif s >= 80\n    g = 'B'\nelse\n    g = 'C'\nend"],["switch x, case ..., otherwise ..., end","Match one value against a list","m = 'steel';\nswitch m\n    case 'steel'\n        E = 200\n    otherwise\n        E = 0\nend"],["any(test)  all(test)","Does any element pass? Do all?","any([1 5 9] > 8)"],["find(test)","Positions of the elements that pass","find([1 5 9 7] > 4)"],["sum(test)","How many elements pass","sum([1 5 9 7] > 4)"]]},{"cat":"Loops","lab":"7","items":[["for k = 1:n ... end","Repeat a set number of times","for k = 1:3\n    fprintf('Pass %d\\n', k);\nend"],["for k = 1:numel(v) ... end","Step through every element of v","v = [4 9 2];\nfor k = 1:numel(v)\n    disp(v(k)^2)\nend"],["while cond ... end","Repeat as long as cond is true","x = 100; n = 0;\nwhile x > 1\n    x = x / 2; n = n + 1;\nend\nn"],["total = total + x","Running total (set total = 0 before the loop)","total = 0;\nfor k = 1:10\n    total = total + k;\nend\ntotal"],["y = zeros(1, n)","Preallocate before filling in a loop","y = zeros(1, 4);\nfor k = 1:4\n    y(k) = k^2;\nend\ny"],["break","Leave the loop now","for k = 1:10\n    if k^2 > 20, break; end\nend\nk"],["continue","Skip to the next pass","for k = 1:5\n    if mod(k, 2) == 0, continue; end\n    disp(k)\nend"]]},{"cat":"Functions","lab":"8","items":[["function out = name(in) ... end","Define a function (at the end of a script, or in its own file)",""],["function [a, b] = name(x, y)","Several inputs and outputs",""],["[p, q] = name(1, 2)","Collect several outputs","[m, k] = min([7 2 9])"],["f = @(x) x.^2 + 1","Anonymous (one-line) function","f = @(x) x.^2 + 1;\nf([0 1 2])"],["f = @(a, b) ...","Anonymous function with two inputs","hyp = @(a, b) sqrt(a.^2 + b.^2);\nhyp(3, 4)"],["@sin","Handle to an existing function","g = @sin;\ng(pi/2)"]]},{"cat":"Data and curve fitting","lab":"9","items":[["x = A \\ b","Solve a system of linear equations","A = [2 1; 1 3]; b = [11; 13];\nx = A \\ b"],["p = polyfit(x, y, 1)","Best-fit line: slope, then intercept","p = polyfit([0 1 2 3], [1 3 5 7], 1)"],["p = polyfit(x, y, n)","Best-fit polynomial of degree n","p = polyfit([0 1 2 3], [0 1 4 9], 2)"],["polyval(p, x)","Evaluate a polynomial or a fit","polyval([2 1], [0 1 2])"],["roots(p)","All roots of a polynomial","roots([1 -3 2])"],["interp1(x, y, xq)","Value between data points (straight lines)","interp1([0 10 20], [5 9 21], 15)"],["interp1(x, y, xq, 'spline')","The same, with a smooth curve","interp1([0 10 20 30], [5 9 21 40], 15, 'spline')"]]},{"cat":"Numerical methods","lab":"10","items":[["fzero(f, x0)","Root of f near the guess x0","fzero(@(x) x^2 - 10, 3)"],["fzero(f, [a b])","Root of f between a and b","fzero(@(x) cos(x) - x, [0 1])"],["trapz(x, y)","Area under data points","trapz([0 1 2 3], [0 1 4 9])"],["integral(f, a, b)","Area under a function","integral(@(x) x.^2, 0, 3)"],["[t, y] = ode45(f, [t0 t1], y0)","Solve dy/dt = f(t, y)","[t, y] = ode45(@(t, y) -0.5*y, [0 8], 4);\nplot(t, y)"],["fminsearch(f, x0)","Input that makes f smallest","fminsearch(@(x) (x - 2)^2 + 1, 0)"]]},{"cat":"Text","lab":"5","items":[["'text'","Text goes in single quotes","name = 'Brookdale'"],["['ab' 'cd']","Join pieces of text","['Lab ' num2str(4) ' done']"],["numel(s)","Number of characters","numel('MATLAB')"],["upper(s)  lower(s)","Change case","upper('volts')"],["strcmp(a, b)","Are two pieces of text the same?","strcmp('yes', 'yes')"],["sprintf('%.2f', x)","Like fprintf, but returns the text instead of printing","s = sprintf('%.2f m', 3.14159)"],["str2double(s)","Turn text into a number","str2double('3.5') * 2"]]}];
   var framed = false; try { framed = window.self !== window.top; } catch (e) { framed = true; }
   var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 
@@ -3034,9 +3185,9 @@ function qmWorkerMain(scope) {
     if (e.key === 'Enter') {
       var text = cmd.value; cmd.value = '';
       if (waitingInput) { waitingInput = false; setPrompt('>> '); runner.post({ type: 'answer', text: text }); setBusy(true); return; }
-      if (busy) return; if (!text.trim()) { print('>> \n', 'p'); return; }
+      if (busy) return; if (!text.trim()) { print('>> \n', 'p'); return; } if (trace) exitStep();
       if (hist[hist.length - 1] !== text) { hist.push(text); if (hist.length > 200) hist.shift(); store.set('qmatrix.hist.v1', JSON.stringify(hist)); } hPos = hist.length;
-      print('>> ' + text + '\n', 'p'); runCode(text, true);
+      print('>> ' + text + '\n', 'p'); var hm = /^\s*(?:help|doc)(?:\s+(\S+?))?\s*;?\s*$/.exec(text); if (hm && pack.reference !== false) { helpFor(hm[1] || ''); return; } runCode(text, true);
     } else if (e.key === 'ArrowUp' && !waitingInput) { if (hPos > 0) { hPos--; cmd.value = hist[hPos]; e.preventDefault(); } }
     else if (e.key === 'ArrowDown' && !waitingInput) { if (hPos < hist.length) { hPos++; cmd.value = hist[hPos] || ''; e.preventDefault(); } }
     else if (e.key === 'c' && e.ctrlKey && busy) { stop(); }
@@ -3048,10 +3199,12 @@ function qmWorkerMain(scope) {
   function onMsg(m) {
     if (m.type === 'out') printOut(m.s);
     else if (m.type === 'clc') { out.textContent = ''; outChars = 0; }
-    else if (m.type === 'figs') { setFigs(m.figs); }
+    else if (m.type === 'figs') { if (!trace) setFigs(m.figs); }
     else if (m.type === 'input') { waitingInput = true; setBusy(false, 'Waiting for input'); var p = m.prompt || ''; var nl = p.lastIndexOf('\n'); if (nl >= 0) { print(p.slice(0, nl + 1)); } setPrompt((nl >= 0 ? p.slice(nl + 1) : p) || '? '); showTab('pCmd'); cmd.focus(); }
+    else if (m.type === 'peeked') { openVV(m.v); }
     else if (m.type === 'done') {
-      if (m.err) { print(m.err + '\n', 'e'); var lm = /line (\d+)/i.exec(m.err); if (lm && lastWasFile && !/^Error in /.test(m.err)) { badLine = +lm[1]; refresh(); } }
+      if (m.trace) { setBusy(false); enterStep(m.trace, m.err, m.ws); return; }
+      if (m.err) { print(m.err + '\n', 'e'); var lm = /line (\d+)/i.exec(m.err); if (lm && lastWasFile && !/^Error in /.test(m.err)) { badLine = +lm[1]; refresh(); } errHelp(m.err); }
       drawWs(m.ws || []); setBusy(false); if (!m.quiet && out.lastChild && !/\n$/.test(out.textContent.slice(-1))) print('\n');
     }
   }
@@ -3071,13 +3224,13 @@ function qmWorkerMain(scope) {
   }
   runner = makeRunner();
   var lastWasFile = false;
-  function setBusy(b, label) { busy = b; $('run').disabled = b || waitingInput; $('stop').classList.toggle('hid', !(b || waitingInput) || !usingWorker); $('status').textContent = label || (b ? 'Running…' : 'Ready'); }
-  function runCode(code, isCmd) {
-    if (busy || waitingInput) return; lastWasFile = !isCmd; figsUpdated = false;
+  function setBusy(b, label) { busy = b; $('stepBtn').disabled = b || waitingInput || !!trace; $('run').disabled = b || waitingInput; $('stop').classList.toggle('hid', !(b || waitingInput) || !usingWorker); $('status').textContent = label || (b ? 'Running…' : 'Ready'); }
+  function runCode(code, isCmd, withTrace) {
+    if (busy || waitingInput) return; if (trace) exitStep(); lastWasFile = !isCmd; figsUpdated = false;
     if (badLine) { badLine = 0; refresh(); }
-    setBusy(true); runner.post({ type: 'run', code: code, files: files, mainName: isCmd ? null : cur, cmd: isCmd });
+    setBusy(true); runner.post({ type: 'run', code: code, files: files, mainName: isCmd ? null : cur, cmd: isCmd, trace: !!withTrace });
   }
-  function runFile() { if (busy || waitingInput) return; files[cur] = ed.value; print('>> ' + cur.replace(/\.m$/, '') + '\n', 'p'); if (narrow()) showTab('pCmd'); runCode(files[cur], false); }
+  function runFile() { if (busy || waitingInput) return; if (trace) exitStep(); files[cur] = ed.value; print('>> ' + cur.replace(/\.m$/, '') + '\n', 'p'); if (narrow()) showTab('pCmd'); runCode(files[cur], false); }
   function stop() {
     if (waitingInput) { waitingInput = false; setPrompt('>> '); runner.post({ type: 'cancel' }); print('\n[input cancelled]\n', 'i'); return; }
     if (!busy || !usingWorker) return; runner.kill(); runner = makeRunner(); print('\n[Stopped. The workspace was cleared.]\n', 'i'); drawWs([]); setBusy(false);
@@ -3086,15 +3239,16 @@ function qmWorkerMain(scope) {
   document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && document.activeElement !== ed) { e.preventDefault(); runFile(); } if (e.key === 'Escape' && !$('help').classList.contains('hid')) closeHelp(); if (e.key === 'Escape' && !$('inst').classList.contains('hid')) closeInst(); });
 
   // ---------- workspace ----------
-  function drawWs(ws) {
+  function drawWs(ws, prev) {
+    var old = null; if (prev) { old = {}; prev.forEach(function (v) { old[v.name] = v.val + '|' + v.size; }); }
     var tb = $('ws').tBodies[0]; tb.textContent = ''; $('wsEmpty').classList.toggle('hid', ws.length > 0);
     ws.forEach(function (v) {
-      var tr = document.createElement('tr'); var td = document.createElement('td'); var b = document.createElement('button'); b.textContent = v.name; b.title = 'Show ' + v.name; b.onclick = function () { if (busy || waitingInput) return; print('>> ' + v.name + '\n', 'p'); showTab('pCmd'); runCode(v.name, true); };
+      var tr = document.createElement('tr'); if (old && old[v.name] !== v.val + '|' + v.size) tr.className = 'chg'; var td = document.createElement('td'); var b = document.createElement('button'); b.textContent = v.name; b.title = 'Open ' + v.name + ' in the variable viewer'; b.onclick = function () { if (busy || waitingInput || trace) return; vvFrom = b; runner.post({ type: 'peek', name: v.name }); };
       td.appendChild(b); tr.appendChild(td);
       [v.val, v.size, v.cls].forEach(function (t) { var c = document.createElement('td'); c.textContent = t; c.title = t; tr.appendChild(c); }); tb.appendChild(tr);
     });
   }
-  $('wsClear').onclick = function () { if (busy || waitingInput) return; runner.post({ type: 'clear' }); };
+  $('wsClear').onclick = function () { if (busy || waitingInput || trace) return; runner.post({ type: 'clear' }); };
 
   // ---------- figures ----------
   var figs = [], figSel = 0, figBox = $('figBox');
@@ -3148,6 +3302,7 @@ function qmWorkerMain(scope) {
     });
     if (list) h += '</' + list + '>'; return h;
   }
+  function applyPackMode() { var ex = !!pack.exam; $('examNote').classList.toggle('hid', !ex || !curLab); $('pracBtn').classList.toggle('hid', ex); $('exCheck').textContent = ex ? 'Submit answer' : 'Check my work'; var noRef = pack.reference === false; $('refBtn').classList.toggle('hid', noRef); $('examples').classList.toggle('hid', noRef || ex); $('stepBtn').classList.toggle('hid', pack.step === false); }
   function resKey(exId) { return (pack.pack || 'pack') + ':' + exId; }
   function exFile(ex) { return 'lab_' + String(ex.id).replace(/[^A-Za-z0-9_]/g, '_') + '.m'; }
   function drawLabSel() {
@@ -3158,21 +3313,21 @@ function qmWorkerMain(scope) {
   }
   function openLab(id, exId) {
     curLab = null; for (var i = 0; i < pack.labs.length; i++) if (String(pack.labs[i].id) === String(id)) curLab = pack.labs[i];
-    $('labOpen').classList.toggle('hid', !curLab); $('labNone').classList.toggle('hid', !!curLab); drawLabSel();
+    $('labOpen').classList.toggle('hid', !curLab); $('labNone').classList.toggle('hid', !!curLab); drawLabSel(); applyPackMode();
     store.set('qmatrix.lab.v1', curLab ? curLab.id : '');
     if (!curLab) { curEx = null; return; }
     $('labSum').textContent = curLab.summary || '';
-    var a = $('labLesson'); if (curLab.lesson) { a.href = /^https?:/.test(curLab.lesson) ? curLab.lesson : (pack.lessonBase || '') + curLab.lesson; a.parentNode.classList.remove('hid'); } else a.parentNode.classList.add('hid');
+    var a = $('labLesson'); if (curLab.lesson && !pack.exam) { a.href = /^https?:/.test(curLab.lesson) ? curLab.lesson : (pack.lessonBase || '') + curLab.lesson; a.parentNode.classList.remove('hid'); } else a.parentNode.classList.add('hid');
     var want = null; curLab.exercises.forEach(function (x) { if (exId && String(x.id).toLowerCase() === String(exId).toLowerCase()) want = x; });
     openEx(want || curLab.exercises[0]); drawCode();
   }
   function drawExTabs() {
     var t = $('exTabs'); t.textContent = '';
-    curLab.exercises.forEach(function (x) { var b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = x.id; b.title = x.title; b.setAttribute('aria-selected', x === curEx ? 'true' : 'false'); var r = labRes[resKey(x.id)]; if (r && r.p === r.t) { b.className = 'done'; b.setAttribute('aria-label', x.id + ', all checks passed'); } b.onclick = function () { openEx(x); }; t.appendChild(b); });
+    curLab.exercises.forEach(function (x) { var b = document.createElement('button'); b.setAttribute('role', 'tab'); b.textContent = x.id; b.title = x.title; b.setAttribute('aria-selected', x === curEx ? 'true' : 'false'); var r = labRes[resKey(x.id)]; if (r && (pack.exam || r.p === r.t)) { b.className = 'done'; b.setAttribute('aria-label', x.id + ', all checks passed'); } b.onclick = function () { openEx(x); }; t.appendChild(b); });
   }
   function openEx(x) {
     curEx = x; drawExTabs(); $('exTitle').textContent = x.id + ': ' + x.title; $('exBrief').innerHTML = mdLite(x.brief || '');
-    $('exRes').textContent = ''; var r = labRes[resKey(x.id)]; $('exScore').textContent = r ? 'Last check: ' + r.p + ' of ' + r.t + ' passed.' : '';
+    $('exRes').textContent = ''; var r = labRes[resKey(x.id)]; $('exScore').textContent = !r ? '' : pack.exam ? 'Answer recorded (submission ' + (r.n || 1) + ').' : 'Last check: ' + r.p + ' of ' + r.t + ' passed.';
     var f = exFile(x); if (!(f in files)) files[f] = x.starter || ''; openFile(f);
   }
   $('labSel').onchange = function () { openLab(this.value); };
@@ -3181,15 +3336,16 @@ function qmWorkerMain(scope) {
   $('exReset').onclick = function () { var b = this; if (!curEx) return; if (b.dataset.sure) { delete b.dataset.sure; b.textContent = 'Reset to starter'; files[exFile(curEx)] = curEx.starter || ''; openFile(exFile(curEx)); } else { b.dataset.sure = '1'; b.textContent = 'Erase my code?'; setTimeout(function () { delete b.dataset.sure; b.textContent = 'Reset to starter'; }, 3000); } };
   var checking = false;
   function showChecked(r) {
-    checking = false; $('exCheck').disabled = false; $('exCheck').textContent = 'Check my work';
-    var ul = $('exRes'); ul.textContent = ''; var showHints = pack.hints !== false;
+    checking = false; $('exCheck').disabled = false; $('exCheck').textContent = pack.exam ? 'Submit answer' : 'Check my work';
+    var ul = $('exRes'); ul.textContent = ''; var showHints = pack.hints !== false && !pack.exam; var before = labRes[resKey(curEx.id)], tries = (before && before.n ? before.n : 0) + 1;
+    if (pack.exam) { labRes[resKey(curEx.id)] = { p: r.passed, t: r.total, d: Date.now(), n: tries }; store.set('qmatrix.labres.v1', JSON.stringify(labRes)); $('exScore').textContent = 'Answer recorded (submission ' + tries + ').' + (pack.showScore ? ' ' + r.passed + ' of ' + r.total + ' checks passed.' : ' Your score is in the result code.'); drawExTabs(); drawCode(); return; }
     r.results.forEach(function (c) { var li = document.createElement('li'); li.className = c.ok ? 'ok' : 'no'; li.innerHTML = '<span class="hidv">' + (c.ok ? 'Passed: ' : 'Not yet: ') + '</span>' + mdLite(c.label).replace(/^<p>|<\/p>$/g, '') + (c.hint && showHints ? '<small>' + mdLite(c.hint).replace(/^<p>|<\/p>$/g, '') + '</small>' : ''); ul.appendChild(li); });
     $('exScore').textContent = r.passed === r.total ? 'All ' + r.total + ' checks passed.' : r.passed + ' of ' + r.total + ' checks passed. Fix the first item marked ✗ and check again.';
-    labRes[resKey(curEx.id)] = { p: r.passed, t: r.total, d: Date.now() }; store.set('qmatrix.labres.v1', JSON.stringify(labRes)); drawExTabs(); drawCode();
+    labRes[resKey(curEx.id)] = { p: r.passed, t: r.total, d: Date.now(), n: tries }; store.set('qmatrix.labres.v1', JSON.stringify(labRes)); drawExTabs(); drawCode();
   }
   $('exCheck').onclick = function () {
     if (!curEx || checking) return; var f = exFile(curEx); if (cur === f) files[f] = ed.value; if (!(f in files)) files[f] = curEx.starter || '';
-    checking = true; this.disabled = true; this.textContent = 'Checking…';
+    checking = true; this.disabled = true; this.textContent = pack.exam ? 'Submitting…' : 'Checking…';
     var msg = { type: 'check', ex: curEx, code: files[f], files: files, mainName: f };
     var src = $('qm-engine').textContent + '\n' + $('qm-worker').textContent + '\nqmWorkerMain(self);';
     try {
@@ -3208,7 +3364,7 @@ function qmWorkerMain(scope) {
   function drawCode() {
     var box = $('labCode'); if (!curLab) { box.value = ''; return; }
     var name = $('stuName').value.trim(); var rows = [], any = false;
-    curLab.exercises.forEach(function (x) { var r = labRes[resKey(x.id)]; if (r) any = true; rows.push([x.id, r ? r.p : 0, r ? r.t : (x.checks || []).length + 1]); });
+    curLab.exercises.forEach(function (x) { var r = labRes[resKey(x.id)]; if (r) any = true; rows.push([x.id, r ? r.p : 0, r ? r.t : (x.checks || []).length + 1, r ? (r.n || 1) : 0]); });
     box.placeholder = 'Check each exercise, then copy this code to submit.';
     if (!any) { box.value = ''; return; }
     if (!name) { box.value = ''; box.placeholder = 'Enter your name above to get a result code.'; return; }
@@ -3232,7 +3388,7 @@ function qmWorkerMain(scope) {
       var tr = tbl.insertRow(); var cell = function (t, cls) { var td = tr.insertCell(); td.textContent = t; if (cls) td.className = cls; };
       if (!row.o) { cell('?'); cell('?'); exIds.forEach(function () { cell(''); }); cell(''); cell(''); cell(''); cell('not a result code', 'bad'); return; }
       var o = row.o, p = 0, t = 0; cell(o.n); cell(o.l);
-      exIds.forEach(function (id) { var hit = null; o.r.forEach(function (x) { if (x[0] === id) hit = x; }); if (hit) { p += hit[1]; t += hit[2]; cell(hit[1] + '/' + hit[2]); } else cell(''); });
+      exIds.forEach(function (id) { var hit = null; o.r.forEach(function (x) { if (x[0] === id) hit = x; }); if (hit) { p += hit[1]; t += hit[2]; cell(hit[1] + '/' + hit[2] + (hit[3] > 1 ? ' (' + hit[3] + ' tries)' : '')); } else cell(''); });
       cell(p + '/' + t); cell(t ? Math.round(100 * p / t) + '%' : ''); cell(String(o.d).replace('T', ' ')); cell(row.ok ? 'valid' : 'altered', row.ok ? '' : 'bad'); row.p = p; row.t = t;
     });
     $('instMsg').textContent = instRows.length + ' code' + (instRows.length === 1 ? '' : 's') + ' read.';
@@ -3240,7 +3396,13 @@ function qmWorkerMain(scope) {
   $('instCsv').onclick = function () { var out = 'name,lab,passed,total,percent,checked,valid\n'; instRows.forEach(function (r) { if (r.o) out += '"' + String(r.o.n).replace(/"/g, '""') + '",' + r.o.l + ',' + r.p + ',' + r.t + ',' + (r.t ? Math.round(100 * r.p / r.t) : '') + ',' + r.o.d + ',' + (r.ok ? 'yes' : 'no') + '\n'; }); var m = $('instMsg'); try { navigator.clipboard.writeText(out).then(function () { m.textContent = 'CSV copied.'; }, function () { m.textContent = 'Copy was blocked by the browser.'; }); } catch (e) { m.textContent = 'Copy was blocked by the browser.'; } };
   function usePack(p, keep) { if (!p || !p.labs || !p.labs.length || !p.labs[0].exercises) { $('instMsg').textContent = 'That file is not a lab pack.'; return false; } pack = p; if (keep) store.set('qmatrix.pack.v1', JSON.stringify(p)); curLab = null; openLab(''); packNow(); return true; }
   $('packLoad').onclick = function () { $('packIn').click(); };
-  $('packIn').onchange = function () { var f = this.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { try { if (usePack(JSON.parse(String(r.result)), true)) $('instMsg').textContent = 'Pack loaded.'; } catch (e) { $('instMsg').textContent = 'That file is not valid JSON.'; } }; r.readAsText(f); this.value = ''; };
+  $('packIn').onchange = function () { var f = this.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { try { var pj = JSON.parse(String(r.result)); if (packMode === 'add') { if (!pj.labs || !pj.labs.length) { $('instMsg').textContent = 'That file is not a lab pack.'; } else if (usePack(mergePack(pj), true)) $('instMsg').textContent = 'Labs added: ' + pj.labs.map(function (l) { return l.id; }).join(', ') + '.'; } else if (usePack(pj, true)) $('instMsg').textContent = 'Pack loaded.'; $('packOut').textContent = ''; } catch (e) { $('instMsg').textContent = 'That file is not valid JSON.'; } }; r.readAsText(f); this.value = ''; };
+  var packMode = 'replace';
+  $('packAdd').onclick = function () { packMode = 'add'; $('packIn').click(); };
+  $('packLoad').addEventListener('click', function () { packMode = 'replace'; }, true);
+  function mergePack(p) { var base = JSON.parse(JSON.stringify(pack)); (p.labs || []).forEach(function (l) { var i = -1; base.labs.forEach(function (x, k) { if (String(x.id) === String(l.id)) i = k; }); if (l.lesson && !/^https?:/.test(l.lesson) && p.lessonBase) l.lesson = p.lessonBase + l.lesson; if (i >= 0) base.labs[i] = l; else base.labs.push(l); }); base.labs.forEach(function (l) { if (l.lesson && !/^https?:/.test(l.lesson) && base.lessonBase) l.lesson = base.lessonBase + l.lesson; }); return base; }
+  $('packEnc').onclick = function () { var m = $('instMsg'); var c = JSON.parse(JSON.stringify(pack)); c.labs.forEach(function (l) { l.exercises.forEach(function (x) { if (x.solution && x.solution.indexOf('b64:') !== 0) x.solution = 'b64:' + btoa(unescape(encodeURIComponent(x.solution))); }); }); try { navigator.clipboard.writeText(JSON.stringify(c, null, 1)).then(function () { m.textContent = 'Pack JSON copied, with solutions encoded.'; }, function () { m.textContent = 'Copy was blocked by the browser.'; }); } catch (e) { m.textContent = 'Copy was blocked by the browser.'; } };
+  $('packTest').onclick = function () { var box = $('packOut'); box.textContent = 'Testing…'; setTimeout(function () { var rows; try { rows = QM.testPack(pack); } catch (e) { box.textContent = 'The pack could not be tested: ' + e.message; return; } var bad = rows.filter(function (r) { return !r.ok; }); var h = '<p><b>' + (rows.length - bad.length) + ' of ' + rows.length + ' exercises are sound.</b> For each one, the reference solution must pass every check and the starter code must not.</p>'; if (bad.length) { h += '<ul>'; bad.forEach(function (r) { h += '<li><b>' + esc(String(r.id)) + '</b>: ' + r.notes.map(esc).join('; ') + '</li>'; }); h += '</ul>'; } box.innerHTML = h; }, 30); };
   $('packBuiltin').onclick = function () { try { localStorage.removeItem('qmatrix.pack.v1'); } catch (e) { } usePack(BUILTIN_PACK, false); $('instMsg').textContent = 'Built-in labs restored.'; };
   $('packCopy').onclick = function () { var m = $('instMsg'); try { navigator.clipboard.writeText(JSON.stringify(pack, null, 1)).then(function () { m.textContent = 'Pack JSON copied.'; }, function () { m.textContent = 'Copy was blocked by the browser.'; }); } catch (e) { m.textContent = 'Copy was blocked by the browser.'; } };
   // start-up: ?pack=URL, ?lab=2B, #lab-2B
@@ -3253,8 +3415,180 @@ function qmWorkerMain(scope) {
       var last = store.get('qmatrix.lab.v1'); var keepFile = cur;
       if (last) { openLab(last); if (curLab) { document.body.classList.add('lab'); var kx = null; curLab.exercises.forEach(function (x) { if (exFile(x) === keepFile) kx = x; }); if (kx) openEx(kx); else if (keepFile in files) openFile(keepFile); } } else openLab('');
     };
-    if (q.pack && /^https?:|^\.{0,2}\//.test(q.pack) && window.fetch) { fetch(q.pack).then(function (r) { return r.json(); }).then(function (p) { if (p && p.labs && p.labs.length) pack = p; go(); }, function () { print('Could not load the lab pack at ' + q.pack + '\n', 'e'); go(); }); } else go();
+    if (q.pack && /^https?:|^\.{0,2}\//.test(q.pack) && window.fetch) { fetch(q.pack).then(function (r) { return r.json(); }).then(function (p) { if (p && p.labs && p.labs.length) pack = p; go(); applyPackMode(); }, function () { print('Could not load the lab pack at ' + q.pack + '\n', 'e'); go(); }); } else go();
   })();
+
+
+  // ---------- step-through ----------
+  var trace = null, ti = 0, stepOutBase = '', stepFigIdx = -2, stepLine = 0;
+  function placeCur() { var c = $('curLine'); if (!stepLine) { c.classList.add('hid'); return; } c.classList.remove('hid'); c.style.top = (8 + (stepLine - 1) * 20 - ed.scrollTop) + 'px'; }
+  ed.addEventListener('scroll', placeCur);
+  function showStep(i) {
+    if (!trace) return; ti = Math.max(0, Math.min(trace.ev.length - 1, i)); var ev = trace.ev[ti], prev = ti > 0 ? trace.ev[ti - 1] : null;
+    stepLine = ev.end ? 0 : ev.line;
+    if (stepLine) { var y = (stepLine - 1) * 20; if (y < ed.scrollTop + 20 || y > ed.scrollTop + ed.clientHeight - 60) ed.scrollTop = Math.max(0, y - ed.clientHeight / 3); syncScroll(); }
+    placeCur();
+    out.innerHTML = stepOutBase; outChars = 0; printOut(trace.out.slice(0, ev.out)); if (ev.err) print(ev.err + '\n', 'e');
+    drawWs(ev.ws, prev ? prev.ws : null);
+    if (ev.fig !== stepFigIdx) { stepFigIdx = ev.fig; setFigs(ev.fig >= 0 ? trace.figs[ev.fig] : []); }
+    var changed = [];
+    if (prev) { var old = {}; prev.ws.forEach(function (v) { old[v.name] = v.val + '|' + v.size; }); ev.ws.forEach(function (v) { if (old[v.name] !== v.val + '|' + v.size && prev.fn === ev.fn) changed.push(v.name + ' = ' + v.val); }); }
+    var t = 'Step ' + (ti + 1) + ' of ' + trace.ev.length + '. ';
+    if (ev.end) t += ev.err ? 'Stopped at an error.' : (trace.cut ? 'Stepping stops here: the script has more steps than can be shown.' : 'Finished.');
+    else t += 'Next: line ' + ev.line + (ev.fn ? ' (inside ' + ev.fn + ')' : '') + '.';
+    if (changed.length) t += ' Changed: ' + changed.slice(0, 3).join(', ') + (changed.length > 3 ? ', …' : '') + '.';
+    $('stInfo').textContent = t; $('stPrev').disabled = $('stFirst').disabled = ti === 0; $('stNext').disabled = $('stEnd').disabled = ti === trace.ev.length - 1;
+  }
+  function enterStep(t, err, finalWs) {
+    trace = t; trace.finalWs = finalWs || []; stepFigIdx = -2; document.body.classList.add('stepping'); ed.readOnly = true; $('stepBar').classList.remove('hid'); $('run').disabled = true; $('stepBtn').disabled = true;
+    if (narrow()) showTab('pEd'); showStep(0); $('stNext').focus();
+  }
+  function exitStep() {
+    if (!trace) return; showStep(trace.ev.length - 1); drawWs(trace.finalWs, null); trace = null; stepLine = 0; placeCur(); document.body.classList.remove('stepping'); ed.readOnly = false; $('stepBar').classList.add('hid'); $('run').disabled = false; $('stepBtn').disabled = false; $('stInfo').textContent = '';
+  }
+  $('stepBtn').onclick = function () { if (busy || waitingInput || trace) return; files[cur] = ed.value; if (!ed.value.trim()) return; stepOutBase = out.innerHTML; runCode(files[cur], false, true); };
+  $('stNext').onclick = function () { showStep(ti + 1); }; $('stPrev').onclick = function () { showStep(ti - 1); }; $('stFirst').onclick = function () { showStep(0); }; $('stEnd').onclick = function () { showStep(1e9); }; $('stExit').onclick = exitStep;
+  document.addEventListener('keydown', function (e) {
+    if (!trace || e.ctrlKey || e.metaKey || e.altKey) return; var tg = e.target; if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'SELECT' || (tg.tagName === 'TEXTAREA' && tg !== ed))) return;
+    if (e.key === 'ArrowRight' || e.key === 'F10' || e.key === 'ArrowDown') { e.preventDefault(); showStep(ti + 1); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); showStep(ti - 1); } else if (e.key === 'Escape') exitStep();
+  });
+
+  // ---------- variable viewer ----------
+  var vvFrom = null, vvName = '';
+  function closeVV() { $('vv').classList.add('hid'); if (vvFrom && document.body.contains(vvFrom)) vvFrom.focus(); }
+  function openVV(v) {
+    if (!v) return; vvName = v.name; $('vvT').textContent = v.name; $('vvSub').textContent = v.size + ' ' + v.cls; var body = $('vvBody'), info = $('vvInfo'); body.textContent = ''; info.textContent = '';
+    var say = function (html) { info.innerHTML = html; };
+    if (v.kind === 'num' || v.kind === 'cell' || v.kind === 'text') {
+      var R = v.kind === 'text' ? (v.c ? 1 : 0) : v.sr, C = v.kind === 'text' ? v.chars.length : v.sc, br = v.kind === 'cell' ? ['{', '}'] : ['(', ')'];
+      if (!R || !C) { body.textContent = 'This variable is empty.'; }
+      else {
+        var tb = document.createElement('table'); tb.id = 'vvTbl'; var hr = tb.insertRow(); var c0 = document.createElement('th'); c0.className = 'rh'; c0.textContent = ''; hr.appendChild(c0);
+        for (var j = 0; j < C; j++) { var th = document.createElement('th'); th.scope = 'col'; th.textContent = j + 1; hr.appendChild(th); }
+        for (var i = 0; i < R; i++) { var tr = tb.insertRow(); var rh = document.createElement('th'); rh.className = 'rh'; rh.scope = 'row'; rh.textContent = i + 1; tr.appendChild(rh);
+          for (var jj = 0; jj < C; jj++) (function (i, j) { var td = tr.insertCell(); var val = v.kind === 'text' ? v.chars[j] : v.cells[i][j]; td.textContent = v.kind === 'text' && val === ' ' ? '␣' : val; td.tabIndex = 0;
+            var pick = function () { var p = tb.querySelector('.pick'); if (p) p.className = ''; td.className = 'pick'; var vec = v.r === 1 || v.c === 1; var lin = i + j * v.r + 1; var shown = v.kind === 'text' ? "'" + esc(val) + "'" : esc(val);
+              say(vec ? '<code>' + esc(v.name) + br[0] + lin + br[1] + '</code> is ' + shown + '. It is element ' + lin + ' of ' + (v.r * v.c) + '.' : '<code>' + esc(v.name) + br[0] + (i + 1) + ',' + (j + 1) + br[1] + '</code> is ' + shown + ': row ' + (i + 1) + ', column ' + (j + 1) + '. With a single index it is <code>' + esc(v.name) + br[0] + lin + br[1] + '</code>, counting down the columns.'); };
+            td.onclick = pick; td.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }; })(i, jj); }
+        body.appendChild(tb);
+        say('Select a value to see how to index it.' + ((v.kind !== 'text' && (v.sr < v.r || v.sc < v.c)) ? ' Showing the first ' + v.sr + ' rows and ' + v.sc + ' columns of ' + v.size + '.' : ''));
+      }
+    } else if (v.kind === 'struct') {
+      var ul = document.createElement('table'); ul.id = 'vvTbl'; v.fields.forEach(function (f) { var tr = ul.insertRow(); var a = document.createElement('th'); a.className = 'rh'; a.scope = 'row'; a.textContent = f[0]; tr.appendChild(a); var td = tr.insertCell(); td.style.textAlign = 'left'; td.textContent = f[1]; td.tabIndex = 0; td.onclick = function () { say('<code>' + esc(v.name) + '.' + esc(f[0]) + '</code> is ' + esc(f[1]) + '.'); }; });
+      body.appendChild(ul); say(v.fields.length ? 'Select a field to see how to read it.' : 'This struct has no fields.');
+    } else { body.textContent = v.text; }
+    $('vv').classList.remove('hid'); $('vvX').focus();
+  }
+  $('vvX').onclick = closeVV; $('vv').addEventListener('click', function (e) { if (e.target === this) closeVV(); });
+  $('vvPrint').onclick = function () { closeVV(); if (busy || waitingInput || trace) return; print('>> ' + vvName + '\n', 'p'); showTab('pCmd'); runCode(vvName, true); };
+
+  // ---------- error help and help command ----------
+  var ERRHELP = [
+    [/Incorrect dimensions for matrix multiplication|it must be square\. To raise each|use "\.\^"/, '3', 2, 'The dot operators'],
+    [/incompatible sizes/, '3', 1, 'Arithmetic on a whole array'],
+    [/Index exceeds|indices start at 1|must be positive integers|logical index reaches/, '2', 4, 'Picking elements out of a vector'],
+    [/Dimensions of arrays being (joined|stacked)|Cannot grow a matrix/, '2', 5, 'Matrices: rows, columns and blocks'],
+    [/To compare two values use "=="/, '6', 1, 'True and false'],
+    [/missing its "end"|has no matching block|does not match any block/, '6', 2, 'if and else'],
+    [/operands of (&&|\|\|) must each be/, '6', 6, 'Tests on a whole array'],
+    [/must have the same number of points|x has \d+ points but|not a valid line style/, '4', 1, 'From two vectors to a picture'],
+    [/never given a value|Too many inputs|anonymous function takes|defines the function/, '8', 2, 'The parts of a function'],
+    [/right side returned \d+ value/, '8', 3, 'Several inputs, several outputs'],
+    [/time limit|loop that never ends/, '7', 3, 'The while loop'],
+    [/fzero/, '10', 2, 'Finding roots with fzero'], [/ODE function must return|ode45/, '10', 4, 'Differential equations with ode45'],
+    [/polyfit|interp1/, '9', 2, 'A straight line through measured data'],
+    [/sprintf\/fprintf|closing quote/, '5', 2, 'fprintf and placeholders'],
+    [/Unrecognized function or variable|missing closing|unexpected|expected "/, '1', 6, 'Reading error messages']
+  ];
+  function printLink(text, href) { var a = document.createElement('a'); a.textContent = text; a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.style.color = 'var(--acc)'; out.appendChild(document.createTextNode('   ')); out.appendChild(a); out.appendChild(document.createTextNode('\n')); out.scrollTop = out.scrollHeight; }
+  function errHelp(msg) {
+    if (pack.exam || pack.errorHelp === false) return;
+    for (var i = 0; i < ERRHELP.length; i++) if (ERRHELP[i][0].test(msg)) { var h = ERRHELP[i], lab = null; BUILTIN_PACK.labs.forEach(function (l) { if (l.id === h[1]) lab = l; }); if (!lab) return; printLink('Why? Lesson ' + h[1] + '.' + h[2] + ': ' + h[3] + ' (new tab)', BUILTIN_PACK.lessonBase + lab.lesson + '#s' + h[2]); return; }
+  }
+  function helpFor(name) {
+    if (!name) { print('Type help and a command name, for example: help plot\nThe Reference button lists every command by topic.\n\n'); return; }
+    var hits = [], lc = name.toLowerCase();
+    REF.forEach(function (c) { c.items.forEach(function (it) { if (it[0].toLowerCase().split(/[^a-z0-9_]+/).indexOf(lc) >= 0) hits.push([c, it]); }); });
+    if (!hits.length) { print((QM.B[name] ? name + ' is available in Q Matrix and works like the MATLAB function of the same name, but it has no Reference entry yet.' : 'There is no command named "' + name + '" here. Check the spelling, or search the Reference.') + '\n\n'); return; }
+    hits.slice(0, 5).forEach(function (h) { print('  ' + h[1][0] + '\n', 'p'); print('      ' + h[1][1] + '  (' + h[0].cat + ', Lab ' + h[0].lab + ')\n'); if (h[1][2]) print('      Example:  ' + h[1][2].replace(/\n/g, '\n                ') + '\n'); });
+    print('\n');
+  }
+
+  // ---------- practice drills ----------
+  var DR = [
+    { lab: '1', q: 'x = {a} + {b} * {c};', ask: 'x' }, { lab: '1', q: 'x = ({a} + {b}) * {c};', ask: 'x' }, { lab: '1', q: 'y = {a}^2 - {b};', ask: 'y' },
+    { lab: '1', q: 'a = {a};\nb = a + {b};\na = {c};', ask: 'b' }, { lab: '1', q: 'r = mod({p}, {a});', ask: 'r' }, { lab: '1', q: 'h = sqrt({a}^2) + abs(-{b});', ask: 'h' }, { lab: '1', q: 'z = {p} / {a} / 2;', ask: 'z' },
+    { lab: '2', q: 'v = [{a} {b} {c} {d} {e}];\nx = v(end-1);', ask: 'x' }, { lab: '2', q: 'v = {a}:{m}:{p};\nn = numel(v);', ask: 'n' }, { lab: '2', q: 'v = [{a} {b} {c} {d} {e}];\nw = v(2:4);', ask: 'w' },
+    { lab: '2', q: 'A = [{a} {b} {c}; {d} {e} {a}];\nx = A(2,{k});', ask: 'x' }, { lab: '2', q: 'A = [{a} {b}; {c} {d}; {e} {a}];\ns = size(A);', ask: 's' }, { lab: '2', q: 'v = [{a} {b} {c} {d}];\nv({k}) = [];\nx = v(end);', ask: 'x' },
+    { lab: '2', q: 'A = [{a} {b}; {c} {d}];\nr = A(:,2);', ask: 'r' }, { lab: '2', q: 'v = [{a} {b} {c}];\nv(end+1) = {d};\nn = numel(v);', ask: 'n' }, { lab: '2', q: 't = 0:0.5:{m};\nx = t(end-1);', ask: 'x' },
+    { lab: '3', q: 'v = [1 2 3];\ny = v.^2 + {a};', ask: 'y' }, { lab: '3', q: 'a = [{a} {b}];\nb = [{c} {d}];\np = a .* b;', ask: 'p' }, { lab: '3', q: 'v = [{a} {b} {c} {d}];\ns = sum(v) / numel(v);', ask: 's' },
+    { lab: '3', q: '[m, k] = max([{a} {p} {b} {c}]);', ask: 'k' }, { lab: '3', q: 'A = [1 2; 3 4];\nB = A * [{a}; {b}];', ask: 'B' }, { lab: '3', q: 'v = [{a} {b} {c}];\ny = 2*v - 1;', ask: 'y' }, { lab: '3', q: 'A = [{a} {b}; {c} {d}];\nE = A .* A;', ask: 'E' }, { lab: '3', q: 'v = [{c} {a} {e} {b}];\ns = sort(v);\nx = s(2);', ask: 'x' },
+    { lab: '5', q: "fprintf('%.2f\\n', {a}/8);", kind: 'out' }, { lab: '5', q: "fprintf('%d items at $%.2f\\n', {a}, {b}/4);", kind: 'out' }, { lab: '5', q: "fprintf('%d\\n', [{a} {b} {c}]);", kind: 'out' }, { lab: '5', q: "x = {p}.{a}{b};\nfprintf('x is %.1f\\n', x);", kind: 'out' }, { lab: '5', q: "name = 'Lab';\nfprintf('%s %d\\n', name, {a});", kind: 'out' },
+    { lab: '6', q: 'x = {a};\ny = x > {b} && x < {p};', ask: 'y' }, { lab: '6', q: 'v = [{a} {b} {c} {d} {e}];\nn = sum(v > 5);', ask: 'n' }, { lab: '6', q: 'x = {a};\nif x > 6\n    y = 1;\nelseif x > 3\n    y = 2;\nelse\n    y = 3;\nend', ask: 'y' },
+    { lab: '6', q: 'v = [{a} {b} {c} {d}];\nt = any(v > 7);', ask: 't' }, { lab: '6', q: 'x = {a}; y = {b};\nz = x == y || x > 5;', ask: 'z' }, { lab: '6', q: 'v = [{a} {b} {c} {d} {e}];\nv(v > 5) = 0;\ns = sum(v);', ask: 's' },
+    { lab: '7', q: 't = 0;\nfor k = 1:{a}\n    t = t + k;\nend', ask: 't' }, { lab: '7', q: 'x = {p};\nn = 0;\nwhile x > 1\n    x = x / 2;\n    n = n + 1;\nend', ask: 'n' }, { lab: '7', q: 'y = zeros(1, 4);\nfor k = 1:4\n    y(k) = {a} * k;\nend', ask: 'y' },
+    { lab: '7', q: 'c = 0;\nfor v = [{a} {b} {c} {d} {e}]\n    if v > 5\n        c = c + 1;\n    end\nend', ask: 'c' }, { lab: '7', q: 's = 1;\nfor k = 1:{m}\n    s = s * 2;\nend', ask: 's' }, { lab: '7', q: 'f = [1 1 0 0 0];\nfor k = 3:5\n    f(k) = f(k-1) + f(k-2);\nend\nx = f(5) + {a};', ask: 'x' },
+    { lab: '8', q: 'f = @(x) x.^2 + {a};\ny = f({b});', ask: 'y' }, { lab: '8', q: 'g = @(a, b) a * b - {a};\ny = g({b}, {c});', ask: 'y' }, { lab: '8', q: 'y = twice({a}) + 1;\n\nfunction r = twice(x)\n    r = 2 * x;\nend', ask: 'y' }, { lab: '8', q: '[q, r] = divide({p}, {a});\n\nfunction [q, r] = divide(a, b)\n    q = floor(a / b);\n    r = mod(a, b);\nend', ask: 'r' }, { lab: '8', q: 'f = @(x) {a}*x;\ny = f([1 2 3]);', ask: 'y' },
+    { lab: '9', q: 'y = polyval([{a} {b}], {c});', ask: 'y' }, { lab: '9', q: 'y = interp1([0 10], [{a} {p}], 5);', ask: 'y' }, { lab: '9', q: 'x = [2 0; 0 4] \\ [{a}; {b}];', ask: 'x' }, { lab: '9', q: 'p = polyfit([0 1 2], [{a} {a}+{m} {a}+2*{m}], 1);\ns = round(p(1));', ask: 's' },
+    { lab: '10', q: 'a = trapz([0 1 2], [{a} {b} {c}]);', ask: 'a' }, { lab: '10', q: 'r = fzero(@(x) x - {a}, 0);', ask: 'r' }, { lab: '10', q: 'q = integral(@(x) {a} + 0*x, 0, {b});', ask: 'q' }
+  ];
+  var drCur = null, drLast = -1, drRight = 0, drTotal = 0, drCounted = false, drFrom = null;
+  function ri(lo, hi) { return lo + Math.floor(Math.random() * (hi - lo + 1)); }
+  function newDrill() {
+    var lab = $('drTopic').value, pool = []; DR.forEach(function (d, i) { if (d.lab === lab) pool.push(i); });
+    for (var tries = 0; tries < 12; tries++) {
+      var idx = pool[ri(0, pool.length - 1)]; if (pool.length > 1 && idx === drLast) continue; var d = DR[idx];
+      var vals = { a: ri(2, 9), b: ri(2, 9), c: ri(2, 9), d: ri(2, 9), e: ri(2, 9), m: ri(1, 4), k: ri(1, 3), p: ri(10, 50) };
+      var code = d.q.replace(/\{(\w)\}/g, function (m, k) { return vals[k]; }); var r;
+      try { r = QM.drillCheck(code, d.ask || '', d.kind || 'val', ''); } catch (e) { continue; }
+      if (r.bad) continue; drLast = idx; drCur = { code: code, ask: d.ask, kind: d.kind || 'val', shown: r.shown }; break;
+    }
+    if (!drCur) return;
+    $('drCode').textContent = drCur.code; $('drQ').innerHTML = drCur.kind === 'out' ? 'What does this print?' : 'After this code runs, what is the value of <code>' + esc(drCur.ask) + '</code>?';
+    $('drAnsL').textContent = drCur.kind === 'out' ? 'Your answer (put a space between separate lines)' : 'Your answer (a number, or an array such as [1 2 3] or [1; 2])';
+    $('drAns').value = ''; $('drFb').className = ''; $('drFb').textContent = ''; drCounted = false; $('drAns').focus();
+  }
+  function drScore() { $('drScore').textContent = drTotal ? 'Right first time: ' + drRight + ' of ' + drTotal : ''; }
+  function drCheck() {
+    if (!drCur) return; var a = $('drAns').value, fb = $('drFb'), r; try { r = QM.drillCheck(drCur.code, drCur.ask || '', drCur.kind, a); } catch (e) { r = { ok: false, parse: true }; }
+    if (r.empty || !a.trim()) { fb.className = 'no'; fb.textContent = 'Type an answer first.'; return; }
+    if (!drCounted) { drCounted = true; drTotal++; if (r.ok) drRight++; drScore(); }
+    if (r.ok) { fb.className = 'ok'; fb.innerHTML = 'Correct.<pre>' + esc(r.shown) + '</pre>'; $('drNext').focus(); }
+    else { fb.className = 'no'; fb.textContent = r.shapeOnly ? 'Right values, wrong shape. Is the result a row or a column?' : r.parse ? 'That answer could not be read. Type a number, or an array in square brackets.' : 'Not yet. Trace the code line by line and try again, or press Show answer.'; }
+  }
+  function closeDrill() { $('drill').classList.add('hid'); if (drFrom) drFrom.focus(); }
+  $('drCheck').onclick = drCheck; $('drAns').onkeydown = function (e) { if (e.key === 'Enter') drCheck(); };
+  $('drNext').onclick = newDrill; $('drTopic').onchange = newDrill;
+  $('drShow').onclick = function () { if (!drCur) return; if (!drCounted) { drCounted = true; drTotal++; drScore(); } $('drFb').className = ''; $('drFb').innerHTML = 'The answer:<pre>' + esc(drCur.shown) + '</pre>'; };
+  $('drRun').onclick = function () { if (!drCur || busy || waitingInput || trace) return; closeDrill(); print('>> ' + drCur.code.replace(/\n/g, '\n   ') + '\n', 'p'); if (narrow()) showTab('pCmd'); runCode(drCur.code + (drCur.kind === 'out' ? '' : '\n' + drCur.ask), true); };
+  $('drX').onclick = closeDrill; $('drill').addEventListener('click', function (e) { if (e.target === this) closeDrill(); });
+  $('pracBtn').onclick = function () {
+    drFrom = this; var sel = $('drTopic'); if (!sel.options.length) { BUILTIN_PACK.labs.forEach(function (l) { if (DR.some(function (d) { return d.lab === l.id; })) { var o = document.createElement('option'); o.value = l.id; o.textContent = 'Lab ' + l.id + ': ' + l.title; sel.appendChild(o); } }); }
+    if (curLab && DR.some(function (d) { return d.lab === String(curLab.id); }) && pack === BUILTIN_PACK) sel.value = curLab.id;
+    $('drill').classList.remove('hid'); newDrill(); drScore();
+  };
+  document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; if (!$('vv').classList.contains('hid')) closeVV(); if (!$('drill').classList.contains('hid')) closeDrill(); });
+
+  // ---------- command reference ----------
+  var refFrom = null;
+  function closeRef() { $('refd').classList.add('hid'); if (refFrom) refFrom.focus(); }
+  function drawRef() {
+    var q = $('refQ').value.trim().toLowerCase(), box = $('refList'); box.textContent = ''; var shown = 0;
+    REF.forEach(function (c) {
+      var hits = c.items.filter(function (it) { return !q || (it[0] + ' ' + it[1] + ' ' + c.cat).toLowerCase().indexOf(q) >= 0; });
+      if (!hits.length) return; shown += hits.length;
+      var h = document.createElement('h3'); h.innerHTML = esc(c.cat) + ' <small>· Lab ' + esc(c.lab) + '</small>'; box.appendChild(h);
+      hits.forEach(function (it) {
+        var d = document.createElement('div'); d.className = 'rf'; var cd = document.createElement('code'); cd.textContent = it[0]; var sp = document.createElement('span'); sp.textContent = it[1]; d.appendChild(cd);
+        if (it[2]) { var b = document.createElement('button'); b.textContent = 'Try it'; b.title = it[2]; b.setAttribute('aria-label', 'Try it: ' + it[0]); b.onclick = function () { if (busy || waitingInput) return; closeRef(); print('>> ' + it[2].replace(/\n/g, '\n   ') + '\n', 'p'); if (narrow()) showTab('pCmd'); runCode(it[2], true); }; d.appendChild(b); }
+        d.appendChild(sp); box.appendChild(d);
+      });
+    });
+    if (!shown) { var n = document.createElement('p'); n.id = 'refNone'; n.textContent = 'Nothing matches "' + q + '". Try a shorter word.'; box.appendChild(n); }
+  }
+  $('refBtn').onclick = function () { refFrom = this; $('refSheet').href = (pack.lessonBase || BUILTIN_PACK.lessonBase || '') + 'cheatsheet.html'; drawRef(); $('refd').classList.remove('hid'); $('refQ').focus(); };
+  $('refQ').oninput = drawRef; $('refX').onclick = closeRef; $('refd').addEventListener('click', function (e) { if (e.target === this) closeRef(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('refd').classList.contains('hid')) closeRef(); });
 
   // ---------- help ----------
   var helpFrom = null;
