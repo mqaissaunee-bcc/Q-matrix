@@ -147,7 +147,7 @@ button:disabled{opacity:.45;cursor:default}
       <textarea id="labCode" readonly rows="3" placeholder="Check each exercise, then copy this code to submit."></textarea>
       <label class="lb" for="stuCourse">Course and section (optional)</label>
       <input id="stuCourse" autocomplete="off">
-      <div class="row"><button id="codeCopy">Copy code</button><button id="subSave" title="Download a page with your code, output, plots and results for this lab">Save submission sheet</button></div>
+      <div class="row"><button id="codeCopy">Copy code</button><button id="subPdf" title="Download a PDF with your code, output, plots and results for this lab">Save submission sheet (PDF)</button><button id="subSave" title="Download the same sheet as a web page">Save as web page</button></div>
       <p id="subMsg" role="status" aria-live="polite" style="font-size:12.5px;color:var(--mute)"></p>
     </div>
     <div class="row"><button id="pracBtn" aria-haspopup="dialog" title="Short practice questions with new numbers each time">Practice</button><button id="instBtn" aria-haspopup="dialog">Instructor</button></div>
@@ -247,7 +247,7 @@ body.stepping #ed{caret-color:transparent}
       <li><b>help:</b> type <code>help plot</code> in the Command Window for a quick reminder and an example.</li>
       <li><b>Reference:</b> a searchable list of commands. <b>Try it</b> runs an example in the Command Window.</li>
       <li><b>Labs:</b> press <b>Labs</b> in the Files panel and open a guided lab. Each exercise has instructions, starter code and a <b>Check my work</b> button. When every exercise is checked, save the submission sheet or copy the lab result code, as your instructor asks.</li>
-      <li><b>Save submission sheet:</b> in the Lab panel, downloads one page with your name, the code you checked, its output and plots, the check results and the result code.</li>
+      <li><b>Save submission sheet:</b> in the Lab panel, downloads a PDF (or a web page) with your name, the code you checked, its output and plots, the check results and the result code.</li>
       <li><b>Stop</b> ends a script that is taking too long. It also clears the workspace.</li>
     </ul>
     <h3>What works</h3>
@@ -1442,7 +1442,7 @@ class Interp {
       if (n.k === '()') {
         if (b.t === 'Ident') {
           const s = env.vars.get(b.name);
-          if (s) { const v = s.v; if (v.t === 'f') return this.callFH(v, this.evalArgs(n.args, env), nargout); return [indexGet(v, this.idxArgs(n.args, v, env))]; }
+          if (s) { const v = s.v; if (v.t === 'f') return this.callFH(v, this.evalArgs(n.args, env), nargout); try { return [indexGet(v, this.idxArgs(n.args, v, env))]; } catch (e) { if (e instanceof QError && !e.shadow && (B[b.name] || this.funcs[b.name])) { e.shadow = true; e.message += ' Note: "' + b.name + '" is a variable in your Workspace, so it hides the function ' + b.name + '. If you meant to call the function, type  clear ' + b.name + '  in the Command Window and run again, and avoid using that name for a variable.'; } throw e; } }
           return this.callNamed(b.name, this.evalArgs(n.args, env), nargout, env);
         }
         const v = this.evalExpr(b, env);
@@ -3412,6 +3412,95 @@ function qmWorkerMain(scope) {
   };
   $('stuName').oninput = function () { store.set('qmatrix.name.v1', this.value); drawCode(); };
   $('codeCopy').onclick = function () { var b = this, box = $('labCode'); if (!box.value) return; var ok = function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy code'; }, 1200); }; try { navigator.clipboard.writeText(box.value).then(ok, function () { box.focus(); box.select(); }); } catch (e) { box.focus(); box.select(); } };
+  // ---------- PDF submission sheet (written directly, no library) ----------
+  function pdfClean(s) { return String(s).replace(/−/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/→/g, '->').replace(/\t/g, '    ').replace(/[^\x20-\x7e\xa0-\xff\n]/g, '?'); }
+  function pdfStr(s) { var o = ''; for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i), ch = s[i]; if (ch === '(' || ch === ')' || ch === '\\') o += '\\' + ch; else if (c > 126) o += '\\' + ('00' + c.toString(8)).slice(-3); else o += ch; } return '(' + o + ')'; }
+  function hvW(s, size, bold) { var w = 0; for (var i = 0; i < s.length; i++) { var ch = s[i], c = s.charCodeAt(i); w += " ijl.,:;'|!".indexOf(ch) >= 0 ? 0.29 : 'ftr()[]/\\-"'.indexOf(ch) >= 0 ? 0.36 : 'mwMW@%'.indexOf(ch) >= 0 ? 0.92 : (c >= 65 && c <= 90) ? 0.72 : 0.57; } return w * size * (bold ? 1.06 : 1); }
+  function makePdf(sheet, done) {
+    var PW = 612, PH = 792, M = 54, CW = PW - 2 * M, pages = [], cur = null, y = 0, images = [];
+    var newPage = function () { cur = { ops: [], im: [] }; pages.push(cur); y = PH - M; };
+    var need = function (h) { if (y - h < M + 14) newPage(); };
+    var put = function (x, yy, s, font, size, rgb) { cur.ops.push('BT /' + font + ' ' + size + ' Tf ' + (rgb || '0.11 0.13 0.15') + ' rg ' + x.toFixed(1) + ' ' + yy.toFixed(1) + ' Td ' + pdfStr(s) + ' Tj ET'); };
+    var wrap = function (s, size, bold, width) { var out = [], line = ''; pdfClean(s).split('\n').forEach(function (par) { line = ''; par.split(' ').forEach(function (w) { var t = line ? line + ' ' + w : w; if (hvW(t, size, bold) > width && line) { out.push(line); line = w; } else line = t; while (hvW(line, size, bold) > width && line.length > 8) { var k = line.length - 1; while (k > 4 && hvW(line.slice(0, k), size, bold) > width) k--; out.push(line.slice(0, k)); line = line.slice(k); } }); out.push(line); }); return out; };
+    var para = function (s, size, bold, rgb, x) { x = x || M; wrap(s, size, bold, CW - (x - M)).forEach(function (ln) { need(size * 1.4); y -= size * 1.15; put(x, y, ln, bold ? 'F2' : 'F1', size, rgb); y -= size * 0.25; }); };
+    var label = function (s) { need(30); y -= 8; put(M, y - 7, s.toUpperCase(), 'F2', 7.5, '0.36 0.40 0.43'); y -= 11; };
+    var mono = function (s, rgb) { var size = 8.5, lh = 11, cols = Math.floor((CW - 12) / (size * 0.6)), lines = []; pdfClean(s).replace(/\n+$/, '').split('\n').forEach(function (ln) { if (!ln.length) lines.push(''); for (var i = 0; i < ln.length; i += cols) lines.push(ln.slice(i, i + cols)); }); if (lines.length > 400) { lines = lines.slice(0, 400); lines.push('... (more lines not shown)'); }
+      lines.forEach(function (ln, i) { need(lh + 2); cur.ops.push('0.955 0.96 0.95 rg ' + M + ' ' + (y - lh - (i === lines.length - 1 ? 3 : 0)).toFixed(1) + ' ' + CW + ' ' + (lh + (i === 0 ? 3 : 0) + (i === lines.length - 1 ? 3 : 0)).toFixed(1) + ' re f'); y -= lh; put(M + 6, y + 2.5, ln, 'F3', size, rgb); }); y -= 5; };
+    var kv = function (k, v, monoVal) { var size = monoVal ? 7.5 : 10, lines = monoVal ? (function () { var a = [], c = Math.floor((CW - 118) / (size * 0.6)); for (var i = 0; i < v.length; i += c) a.push(v.slice(i, i + c)); return a; })() : wrap(v, size, false, CW - 118); need(lines.length * 13 + 6); var top = y; lines.forEach(function (ln, i) { y -= 13; if (i === 0) put(M + 6, y + 3, k, 'F2', 9.5); put(M + 112, y + 3, pdfClean(ln), monoVal ? 'F3' : 'F1', size); }); y -= 4; cur.ops.push('0.81 0.83 0.80 RG 0.6 w ' + M + ' ' + y.toFixed(1) + ' ' + CW + ' ' + (top - y).toFixed(1) + ' re S ' + (M + 104) + ' ' + y.toFixed(1) + ' m ' + (M + 104) + ' ' + top.toFixed(1) + ' l S'); };
+    newPage();
+    para(sheet.title, 17, true); y -= 2; para('Q Matrix submission sheet' + (sheet.exam ? ' (exam)' : ''), 10, false, '0.36 0.40 0.43'); y -= 8;
+    sheet.rows.forEach(function (r) { kv(r[0], r[1], r[2]); });
+    var todo = [];
+    sheet.sections.forEach(function (sec) {
+      todo.push(function () { need(70); y -= 16; cur.ops.push('0.09 0.20 0.25 RG 1.5 w ' + M + ' ' + y.toFixed(1) + ' m ' + (PW - M) + ' ' + y.toFixed(1) + ' l S'); y -= 6; para(sec.title, 12.5, true); });
+      if (!sec.rec) { todo.push(function () { para('Not checked. This exercise was not submitted.', 10, true, '0.70 0.15 0.12'); }); return; }
+      todo.push(function () { para(sec.meta, 9.5, false, '0.36 0.40 0.43'); y -= 2; });
+      if (sec.checks) sec.checks.forEach(function (c) { todo.push(function () { var lines = wrap(c[1], 9.5, false, CW - 16); need(lines.length * 13); lines.forEach(function (ln, i) { y -= 12.5; if (i === 0) cur.ops.push((c[0] ? '0.04 0.44 0.42' : '0.70 0.15 0.12') + ' RG 1.3 w 1 J ' + (c[0] ? (M + 1) + ' ' + (y + 3).toFixed(1) + ' m ' + (M + 3.5) + ' ' + (y + 0.3).toFixed(1) + ' l ' + (M + 8) + ' ' + (y + 6.5).toFixed(1) + ' l S' : (M + 1.5) + ' ' + (y + 0.5).toFixed(1) + ' m ' + (M + 7.5) + ' ' + (y + 6.5).toFixed(1) + ' l S ' + (M + 1.5) + ' ' + (y + 6.5).toFixed(1) + ' m ' + (M + 7.5) + ' ' + (y + 0.5).toFixed(1) + ' l S') + ' 0 J'); put(M + 14, y, ln, 'F1', 9.5, c[0] ? '0.04 0.44 0.42' : '0.70 0.15 0.12'); }); }); });
+      todo.push(function () { label('Code'); mono(sec.rec.code || ' '); });
+      if (sec.rec.out || sec.rec.err) todo.push(function () { label('Command Window'); if (sec.rec.out) mono(sec.rec.out); if (sec.rec.err) mono(sec.rec.err, '0.70 0.15 0.12'); });
+      (sec.rec.svgs || []).forEach(function (svg, k) { todo.push({ svg: svg, first: k === 0, many: sec.rec.svgs.length > 1 }); });
+    });
+    todo.push(function () { need(40); y -= 14; cur.ops.push('0.81 0.83 0.80 RG 0.6 w ' + M + ' ' + y.toFixed(1) + ' m ' + (PW - M) + ' ' + y.toFixed(1) + ' l S'); y -= 4; para('Made by Q Matrix. Each section shows the code as it was when it was last checked, with the output and plots from that run. The result code carries the scores: an instructor can confirm them in Q Matrix under Labs, Instructor, Mark these.', 8, false, '0.36 0.40 0.43'); });
+    var i = 0;
+    var finish = function () {
+      pages.forEach(function (p, k) { p.ops.push('BT /F1 8 Tf 0.36 0.40 0.43 rg ' + M + ' 34 Td ' + pdfStr(pdfClean(sheet.footer)) + ' Tj ET'); var pn = 'Page ' + (k + 1) + ' of ' + pages.length; p.ops.push('BT /F1 8 Tf 0.36 0.40 0.43 rg ' + (PW - M - hvW(pn, 8)).toFixed(1) + ' 34 Td ' + pdfStr(pn) + ' Tj ET'); });
+      var objs = [], add = function (bytes) { objs.push(bytes); return objs.length; };
+      var enc = function (s) { var u = new Uint8Array(s.length); for (var q = 0; q < s.length; q++) u[q] = s.charCodeAt(q) & 255; return u; };
+      var cat = function (arr) { var n = 0; arr.forEach(function (a) { n += a.length; }); var u = new Uint8Array(n), o = 0; arr.forEach(function (a) { u.set(a, o); o += a.length; }); return u; };
+      add(enc('<< /Type /Catalog /Pages 2 0 R >>')); add(null);
+      ['Helvetica', 'Helvetica-Bold', 'Courier', 'ZapfDingbats'].forEach(function (f, k) { add(enc('<< /Type /Font /Subtype /Type1 /BaseFont /' + f + (k < 3 ? ' /Encoding /WinAnsiEncoding' : '') + ' >>')); });
+      var imgIds = images.map(function (im) { return add(cat([enc('<< /Type /XObject /Subtype /Image /Width ' + im.w + ' /Height ' + im.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + im.bytes.length + ' >>\nstream\n'), im.bytes, enc('\nendstream')])); });
+      var kids = [];
+      pages.forEach(function (p) { var body = p.ops.join('\n'); var cid = add(enc('<< /Length ' + body.length + ' >>\nstream\n' + body + '\nendstream')); var xo = p.im.map(function (n) { return '/Im' + n + ' ' + imgIds[n] + ' 0 R'; }).join(' '); kids.push(add(enc('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Contents ' + cid + ' 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >>' + (xo ? ' /XObject << ' + xo + ' >>' : '') + ' >> >>'))); });
+      objs[1] = enc('<< /Type /Pages /Count ' + kids.length + ' /Kids [' + kids.map(function (k) { return k + ' 0 R'; }).join(' ') + '] >>');
+      var parts = [enc('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')], off = parts[0].length, offs = [];
+      objs.forEach(function (b, k) { offs.push(off); var chunk = cat([enc((k + 1) + ' 0 obj\n'), b, enc('\nendobj\n')]); parts.push(chunk); off += chunk.length; });
+      var xref = 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n'; offs.forEach(function (o) { xref += ('0000000000' + o).slice(-10) + ' 00000 n \n'; });
+      parts.push(enc(xref + 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R /Info << /Title ' + pdfStr(pdfClean(sheet.title)) + ' /Author ' + pdfStr(pdfClean(sheet.name)) + ' /Producer (Q Matrix) >> >>\nstartxref\n' + off + '\n%%EOF\n'));
+      done(new Blob(parts, { type: 'application/pdf' }));
+    };
+    var step = function () {
+      while (i < todo.length) {
+        var t = todo[i++];
+        if (typeof t === 'function') { t(); continue; }
+        (function (t) {
+          var img = new Image(); var m = /viewBox="0 0 (\d+) (\d+)"/.exec(t.svg) || [0, 560, 420], sw = +m[1], sh = +m[2];
+          var placed = function (bytes, w, h) { var dw = Math.min(CW, 400), dh = dw * sh / sw; if (t.first) { need(dh + 40); label(t.many ? 'Figures' : 'Figure'); } need(dh + 10); if (bytes) { var n = images.length; images.push({ bytes: bytes, w: w, h: h }); cur.im.push(n); cur.ops.push('q ' + dw.toFixed(1) + ' 0 0 ' + dh.toFixed(1) + ' ' + M + ' ' + (y - dh).toFixed(1) + ' cm /Im' + n + ' Do Q'); cur.ops.push('0.81 0.83 0.80 RG 0.6 w ' + M + ' ' + (y - dh).toFixed(1) + ' ' + dw.toFixed(1) + ' ' + dh.toFixed(1) + ' re S'); y -= dh + 8; } else para('(The plot could not be added to this PDF.)', 9, false, '0.36 0.40 0.43'); step(); };
+          img.onload = function () { try { var c = document.createElement('canvas'); c.width = sw * 2; c.height = sh * 2; var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); var b64 = c.toDataURL('image/jpeg', 0.9).split(',')[1], bin = atob(b64), u = new Uint8Array(bin.length); for (var q = 0; q < bin.length; q++) u[q] = bin.charCodeAt(q); placed(u, c.width, c.height); } catch (e) { placed(null); } };
+          img.onerror = function () { placed(null); };
+          img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(t.svg);
+        })(t);
+        return;
+      }
+      finish();
+    };
+    step();
+  }
+  $('subPdf').onclick = function () {
+    var msg = $('subMsg'); if (!curLab) return; var name = $('stuName').value.trim();
+    if (!name) { msg.textContent = 'Enter your name first.'; $('stuName').focus(); return; }
+    var done = 0, stale = [], P = 0, T = 0, hide = pack.exam && !pack.showScore, sections = [];
+    curLab.exercises.forEach(function (x) {
+      var rec = subs[resKey(x.id)], f = exFile(x), sec = { title: x.id + ': ' + x.title, rec: rec || null }; sections.push(sec);
+      if (!rec) { T += (x.checks || []).length + 1; return; }
+      done++; P += rec.p; T += rec.t; if ((f in files) && files[f] !== rec.code) stale.push(x.id);
+      sec.meta = (hide ? 'Answer recorded' : rec.p + ' of ' + rec.t + ' checks passed') + '  |  checked ' + stamp(rec.d) + (rec.n > 1 ? '  |  ' + rec.n + ' submissions' : '');
+      sec.checks = hide ? null : rec.res.map(function (c) { return [c[0], String(c[1]).replace(/`/g, '')]; });
+    });
+    if (!done) { msg.textContent = 'Check at least one exercise first. The sheet records what was checked.'; return; }
+    drawCode(); var course = $('stuCourse').value.trim(), rows = [['Name', name]]; if (course) rows.push(['Course', course]);
+    rows.push(['Saved', stamp(Date.now())], ['Exercises checked', done + ' of ' + curLab.exercises.length]); if (!hide) rows.push(['Checks passed', P + ' of ' + T]); rows.push(['Result code', $('labCode').value, true]);
+    var fn = ('Lab' + curLab.id + '_' + name).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_submission.pdf', btn = this; btn.disabled = true; msg.textContent = 'Building the PDF…';
+    try {
+      makePdf({ title: 'Lab ' + curLab.id + ': ' + curLab.title, name: name, exam: !!pack.exam, rows: rows, sections: sections, footer: name + '  |  Lab ' + curLab.id + (course ? '  |  ' + course : '') }, function (blob) {
+        btn.disabled = false;
+        try { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; document.body.appendChild(a); a.click(); a.remove(); msg.textContent = 'Saved ' + fn + '. Upload that file where your instructor asks.' + (stale.length ? ' Note: ' + stale.join(', ') + ' changed after the last check, so the sheet shows the checked version. Check again to update it.' : '') + (done < curLab.exercises.length ? ' ' + (curLab.exercises.length - done) + ' exercise' + (curLab.exercises.length - done === 1 ? ' is' : 's are') + ' not checked yet.' : ''); }
+        catch (e) { msg.textContent = 'This browser blocked the download.'; }
+      });
+    } catch (e) { btn.disabled = false; msg.textContent = 'The PDF could not be built: ' + e.message; }
+  };
+  if (framed) $('subPdf').classList.add('hid');
+
   // instructor
   var instFrom = null, instRows = [];
   function closeInst() { $('inst').classList.add('hid'); if (instFrom) instFrom.focus(); }
